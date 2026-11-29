@@ -68,6 +68,23 @@ export const DEKO_STUECKE: DekoStueck[] = [
   { tuer: 24, name: "Weihnachtsbaum", ort: "Wohnzimmer", box: { x: 400, y: 350, w: 40, h: 98 } },
 ];
 
+/* ------------------- Türchen-Zuordnung im Ausbau ---------------------- */
+
+/**
+ * Welches Türchen zeigt welches Deko-Stück (Index = Stück in DEKO_STUECKE).
+ * Adventskranz und Tischläufer gehören zusammen zum Kranz-Türchen 19 (Liste
+ * im Ausbau): Der Kranz wird mit seinem Tischläufer und den Flammen gebaut.
+ */
+export const DEKO_TUER: readonly number[] = DEKO_STUECKE.map((s) =>
+  s.tuer === 8 || s.tuer === 16 ? 19 : s.tuer,
+);
+
+/** Aus der Türchen-Sichtbarkeit (Index 0 = Türchen 1) die Sichtbarkeit je Deko-Stück machen. */
+export function dekoSichtbarNachTuer(tuerMaske: readonly boolean[]): boolean[] {
+  return DEKO_TUER.map((t) => tuerMaske[t - 1] === true);
+}
+
+
 /** Welche Stücke sind sichtbar? Vorschau zeigt alle, sonst nur geöffnete Türchen. */
 export function dekoSichtbar(offen: number[]): boolean[] {
   if (DEKO_VORSCHAU_ALLE) return DEKO_STUECKE.map(() => true);

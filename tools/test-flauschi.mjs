@@ -233,7 +233,7 @@ test("Türchen 6 bringt Flauschi, davor bleiben die Geschenke ohne Spielhinweis"
       `Türchen ${g.tuer} verrät das Spiel nicht`);
   }
   const nikolaus = G.FLAUSCHI_GESCHENKE.find(g => g.tuer === 6);
-  assert.ok(nikolaus.name.includes("Nikolaus") && nikolaus.funktion.includes("Ei"));
+  assert.ok(nikolaus.funktion.includes("Nikolaus"), "Türchen 6: der Nikolaus bringt das Spiel");
   assert.equal(G.flauschiGeschenke([6, 7]).length, 2, "nur offene Türchen zählen");
 });
 

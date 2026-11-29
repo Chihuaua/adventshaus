@@ -98,8 +98,8 @@ test("Rufsteine erscheinen mit ihrer Ausbaustufe (9 Raum-Steine im Kiesteil imme
   const raumAktionen = ["musikzimmer", "gaming", "schlafzimmer", "badezimmer", "treppenhaus", "flur", "wohnzimmer", "kueche", "keller"];
   const leer = haus("adventshaus");
   leer.steineSetzen();
-  assert.equal(leer.steine.length, 38, "3 Wechselsteine plus alle Funktions-, TV- und Raumsteine");
-  assert.equal(leer.steinStationen.length, 38);
+  assert.equal(leer.steine.length, 39, "3 Wechselsteine plus alle Funktions-, TV- und Raumsteine plus Startknopf");
+  assert.equal(leer.steinStationen.length, 39);
   assert.deepEqual(leer.steine.filter((s) => !s.aktion).map((s) => s.ziel).sort(), ["normal", "traum", "weihnacht"]);
   for (const r of raumAktionen) assert.ok(leer.steine.some((s) => s.aktion === r), `Raumstein ${r} fehlt`);
 
@@ -111,8 +111,8 @@ test("Rufsteine erscheinen mit ihrer Ausbaustufe (9 Raum-Steine im Kiesteil imme
 
   const voll = haus("adventshaus", alle);
   voll.steineSetzen();
-  assert.equal(voll.steine.length, 38);
-  assert.equal(voll.steinStationen.length, 38);
+  assert.equal(voll.steine.length, 39);
+  assert.equal(voll.steinStationen.length, 39);
   for (const aktion of ["post", "nikolaus", "abend", "abendEZ", "aufsteh", "aufstehEZ", "kaffee", "kaffeeEZ", ...raumAktionen]) {
     assert.ok(voll.steine.some((s) => s.aktion === aktion), aktion);
   }

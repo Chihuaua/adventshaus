@@ -54,6 +54,9 @@ export default function HouseView({
       onWelt: wechsleWelt,
       onUpdate: () => setTransfer(true),
       onUfo: patchAktion,
+      onStart: () => {
+        window.location.hash = "#start";
+      },
     });
     house.mount();
     const onFonts = () => house.resize();

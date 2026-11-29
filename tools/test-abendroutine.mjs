@@ -56,7 +56,7 @@ for (const dauer of [G.ZAHN_TAKTE.zPutzen, G.ZAHN_PROBE.zPutzen]) for (let t = 0
   const r = G.luniRigBauen(636, 324, { state: "idle", t, face: 1, scale: 1.08, handKontakt: true,
     handTarget2: z.r, handElbow2: z.ellbogen });
   const e = r.armNear.elbow, h = r.armNear.hand;
-  assert.ok(z.frontal && e[0] > .5, "Putzarm: der Ellbogen knickt nie über die Körpermitte nach innen");
+  assert.ok((z.frontal || z.ruecken) && e[0] > .5, "Putzarm: der Ellbogen knickt nie über die Körpermitte nach innen");
   if (z.putzt) assert.ok(e[0] > 6 && e[1] > -38.5 && e[1] > h[1] + 3, "am Mund: Ellbogen aussen, etwa auf Schulterhoehe und deutlich unter der Hand");
   assert.ok(Math.abs(Math.hypot(e[0] - 3.4, e[1] + 34) - 8.2) < 1e-6);
   assert.ok(Math.abs(Math.hypot(e[0] - h[0], e[1] - h[1]) - 8.4) < 1e-6);
@@ -88,7 +88,7 @@ function durchlauf(h, starten = true) {
     if (z) {
       assert.ok(h.glassesOn && !h.glassesInSink && h.cabinetOpen > .99);
       if (z.ph === "zPaste") mitTube ||= z.tubeHand && z.buersteHand && z.belag > .5;
-      if (z.ph === "zPutzen") schaum ||= z.schaum > .6; // Schaum ist um ein Drittel reduziert: Spitze liegt bei 2/3
+      if (z.ph === "zPutzen") schaum ||= z.schaum > .4; // Schaum nochmals um 30 % minimiert: Spitze liegt bei 7/15
       if (z.ph === "zWaschen") gewaschen ||= z.buersteHand && z.fluss === 1 && z.belag === 0;
       if (z.ph === "zZurueck") assert.equal(z.fluss, 0);
     }

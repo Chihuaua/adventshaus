@@ -187,19 +187,20 @@ test("Aufsteh-Stein mit vollem Vorrat: kein Stopfen, aber Handy holen und Pause 
   assert.equal(h.kaffee.tassenSpuele + h.kaffee.tassenUnten, 2, "beide Tassen gehören dazu");
 });
 
-test("Schaum beim Putzen ist um ein Drittel reduziert", () => {
+test("Schaum beim Putzen ist nochmals um 30 % minimiert", () => {
+  const maxSchaum = (2 / 3) * 0.7;
   const voll = G.zahnbild("zGurgeln", G.ZAHN_TAKTE ? 8 : 8, 632, 324, 8).schaum;
-  assert.ok(Math.abs(voll - 2 / 3) < 1e-6, `Gurgel-Schaum = 2/3 (ist ${voll.toFixed(3)})`);
+  assert.ok(Math.abs(voll - maxSchaum) < 1e-6, `Gurgel-Schaum = 7/15 (ist ${voll.toFixed(3)})`);
   const putz = G.zahnbild("zPutzen", 12, 632, 324, 40).schaum;
-  assert.ok(putz > 0 && putz <= 2 / 3 + 1e-6, `Putz-Schaum bleibt unter 2/3 (ist ${putz.toFixed(3)})`);
+  assert.ok(putz > 0 && putz <= maxSchaum + 1e-6, `Putz-Schaum bleibt unter 7/15 (ist ${putz.toFixed(3)})`);
 });
 
-test("Morgens nach den Tassen: Bad-Reihenfolge – Kamera, dann Rücken, Wasser aus der Hand, Mundwasser, Gurgeln, ausspucken", () => {
+test("Morgens nach den Tassen: Rücken am Spiegelschrank, nur beim Putzen Kamera, zwischendurch zum Wasserhahn drehen und ausspülen", () => {
   speicher.clear();
   const h = haus(); h.pack = 0; h.cigs = 0;
   h.command("stein_aufsteh");
   const reihe = [], ruecken = {};
-  let letzter = "", fertig = false;
+  let letzter = "", fertig = false, putzKamera = false, putzZwischenSpuelen = false;
   for (let i = 0; i < 60000; i++) {
     h.update(0.05);
     const w = h.kAblauf?.schritte[h.kAblauf.i]?.was ?? "";
@@ -209,7 +210,14 @@ test("Morgens nach den Tassen: Bad-Reihenfolge – Kamera, dann Rücken, Wasser 
       if (w === "zahnFertig") fertig = true;
     }
     const zb = h.zahnMorgen ? h.zahnpflegeBild?.() ?? null : null;
-    if (h.zahnMorgen) ruecken[h.zahnMorgen.ph] = !!zb?.ruecken;
+    if (h.zahnMorgen && zb) {
+      if (h.zahnMorgen.ph === "zPutzen") {
+        if (zb.frontal && !zb.ruecken) putzKamera = true;
+        if (zb.ruecken && zb.fluss > 0.5) putzZwischenSpuelen = true;
+      } else {
+        ruecken[h.zahnMorgen.ph] = !!zb.ruecken;
+      }
+    }
   }
   assert.ok(fertig, "der Zahn-Ablauf läuft zu Ende");
   const netto = reihe.filter((x) => x !== "zumBadZaehne");
@@ -218,9 +226,11 @@ test("Morgens nach den Tassen: Bad-Reihenfolge – Kamera, dann Rücken, Wasser 
     "zahn:zMundNehmen", "zahn:zMundSpuelen", "zahn:zMundSpucken", "zahn:zZurueck"];
   let ab = 0;
   for (const x of erwartet) { const i = netto.indexOf(x, ab); assert.ok(i >= 0, `Schritt fehlt oder falsch einsortiert: ${x}\n${netto.join(", ")}`); ab = i + 1; }
-  assert.equal(ruecken.zNehmen, false, "am Anfang schaut sie in die Kamera");
-  assert.equal(ruecken.zPutzen, false, "beim Putzen noch vorn");
-  for (const ph of ["zSpucken", "zHandWasser", "zMundSpuelen", "zMundSpucken"]) assert.equal(ruecken[ph], true, `${ph}: Rücken zum Spieler`);
+  assert.ok(putzKamera, "beim Zähneputzen schaut sie in die Kamera");
+  assert.ok(putzZwischenSpuelen, "zwischendurch dreht sie sich zum Wasserhahn und spült den Mund aus");
+  for (const ph of ["zNehmen", "zTube", "zPaste", "zTubeZurueck", "zSpucken", "zHandWasser", "zMundNehmen", "zMundSpuelen", "zMundSpucken", "zMundZurueck", "zZurueck"]) {
+    assert.equal(ruecken[ph], true, `${ph}: Rücken zum Spieler`);
+  }
   assert.equal(h.cabinetOpen, 0, "der Spiegelschrank ist am Ende wieder zu");
 });
 

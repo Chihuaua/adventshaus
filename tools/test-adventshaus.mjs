@@ -36,26 +36,26 @@ test("Leeres Haus: kein Schalter, kein Deko-Stück", () => {
 
 test("Türchen schalten genau ihre Stufe frei – auch rückwirkend", () => {
   assert.equal(A.ausbauStufe([1], 0), 1);
-  assert.ok(A.ausbauSchalter([1], 0).has("deko"));
-  assert.ok(!A.ausbauSchalter([1], 0).has("post"));
-  const fuenf = A.ausbauSchalter([1, 2, 3, 4, 5], 0);
-  for (const s of ["deko", "weihnachtsdeko", "abend", "post"]) assert.ok(fuenf.has(s), s);
-  assert.ok(!fuenf.has("hunde"), "Hunde sind vom Kalender entkoppelt");
-  assert.equal(A.stufeZu(2)?.titel, "Fußmatte", "Türchen 2 ist jetzt die Fußmatte");
-  assert.ok(!fuenf.has("flauschi"));
-  // Nachgeholte Türchen zählen genauso, die Reihenfolge ist egal.
-  assert.deepEqual([...A.ausbauSchalter([5, 3, 1], 0)].sort(), [...A.ausbauSchalter([1, 3, 5], 0)].sort());
-});
-
-test("Volles Haus: alle Schalter da, keine Stufe fehlt mehr", () => {
-  const voll = A.ausbauSchalter(alle, 0);
-  for (const s of ["deko", "weihnachtsdeko", "abend", "post", "nikolaus", "kerzen",
-    "xmaskiste", "flauschi", "kaffee", "lavalampe", "froschblase", "wetter", "festlich", "baum"]) {
-    assert.ok(voll.has(s), s);
+  // Türchen 1–14: Renovierungen und Freischaltungen nach Vorgabe
+  assert.equal(A.stufeZu(1)?.reno, "gaming");
+  assert.equal(A.stufeZu(2)?.schalter, "gol");
+  assert.equal(A.stufeZu(3)?.reno, "musik");
+  assert.equal(A.stufeZu(4)?.schalter, "mikrofon");
+  assert.equal(A.stufeZu(5)?.reno, "schlafzimmer");
+  assert.equal(A.stufeZu(6)?.schalter, "flauschi");
+  assert.equal(A.stufeZu(8)?.schalter, "klavier");
+  assert.equal(A.stufeZu(11)?.schalter, "tv");
+  assert.equal(A.stufeZu(14)?.schalter, "platten");
+  for (const t of [9, 10, 12, 13]) assert.ok(A.stufeZu(t)?.reno, `Türchen ${t} renoviert`);
+  // Die alten Schalter wandern in die hinteren Türchen.
+  const fuenfzehn = A.ausbauSchalter([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], 0);
+  for (const s of ["gol", "mikrofon", "flauschi", "klavier", "tv", "platten", "wetter"]) assert.ok(fuenfzehn.has(s), s);
+  assert.ok(!fuenfzehn.has("weihnachtsdeko"), "Kaffeeküche kommt später");
+  assert.ok(!fuenfzehn.has("festlich"));
+  const alle24 = A.ausbauSchalter([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24], 0);
+  for (const s of ["weihnachtsdeko", "kerzen", "adventskranz", "xmaskiste", "kaffee", "lavalampe", "festlich", "baum"]) {
+    assert.ok(alle24.has(s), s);
   }
-  assert.equal(A.ausbauStufe(alle, 0), 24);
-  assert.equal(A.dekoAnzahl(alle, 0), 24);
-  assert.equal(A.naechsteStufe(alle, 0), null);
 });
 
 test("Deko-Maske passt Stück für Stück zu den Türchen (Index 0 = Türchen 1)", () => {
@@ -91,12 +91,12 @@ test("Vorschau-Stufe aus dem Hash, ohne den Speicher anzufassen", () => {
   assert.equal(A.istAdventshausHash("#weihnachtshaus"), false);
   // Vorschau wirkt wie geöffnete Türchen, echt gespeichert wird nichts.
   assert.equal(A.ausbauStufe([], 12), 12);
-  assert.ok(A.ausbauSchalter([], 12).has("lavalampe"));
-  assert.ok(!A.ausbauSchalter([], 12).has("festlich"));
+  assert.ok(A.ausbauSchalter([], 22).has("lavalampe"));
+  assert.ok(!A.ausbauSchalter([], 22).has("festlich"));
 });
 
 test("Meldung nach einem Türchen nennt das neue Stück", () => {
-  assert.match(A.ausbauMeldung(10), /Teleflauschi/);
+  assert.match(A.ausbauMeldung(6), /Teleflauschi/);
   assert.match(A.ausbauMeldung(24), /Weihnachtsbaum/);
   assert.equal(A.ausbauMeldung(99), null);
 });

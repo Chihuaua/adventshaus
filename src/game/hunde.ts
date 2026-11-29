@@ -684,6 +684,8 @@ export interface HundZeichenOpts {
   shadow?: boolean;
   /** Schuldbewusst: Kopf tief, Ohren zurück, Rute eingezogen (über jeder Pose). */
   guilty?: boolean;
+  /** Bellstoß auch im Lauf: Maul offen, Ohren aufgestellt, Schallbögen. */
+  barking?: boolean;
 }
 
 /** Zeichnet Odin oder Apollo an Weltkoordinate (x, y = Bodenlinie). */
@@ -698,6 +700,7 @@ export function drawHund(c: C, id: HundId, x: number, y: number, opts: HundZeich
     schatten,
     shadow,
     guilty = false,
+    barking = false,
   } = opts;
   const zeigeSchatten = schatten ?? shadow ?? true;
 
@@ -712,6 +715,15 @@ export function drawHund(c: C, id: HundId, x: number, y: number, opts: HundZeich
     r.ruteWinkel = -1.32;
     r.ruteWedeln = Math.sin(t * 1.8) * 0.02;
     r.augeFroh = false;
+  } else if (barking && pose !== "bark") {
+    const stoss = 0.55 + 0.45 * Math.max(0, Math.sin(t * 16));
+    r.schulter[1] -= stoss * 0.7;
+    r.kopf[1] -= 0.9 + stoss * 0.9;
+    r.kopfNeig = -0.2 - stoss * 0.08;
+    r.maulOffen = 0.58 + stoss * 0.42;
+    r.ruteWinkel = -0.82;
+    r.ruteWedeln = Math.sin(t * 14) * 0.32;
+    r.ohrHub = 0.4;
   }
 
   c.save();
@@ -823,7 +835,7 @@ export function drawHund(c: C, id: HundId, x: number, y: number, opts: HundZeich
   else zeichneOdinKopf(c, r);
 
   // 7. Feine Bellen-Schallbögen (rein grafisch, ohne Text)
-  if (pose === "bark" && r.maulOffen > 0.55) {
+  if ((pose === "bark" || (barking && !guilty)) && r.maulOffen > 0.55) {
     const mx = r.kopf[0] + (breit ? 8.5 : 12.2);
     const my = r.kopf[1] - 0.5;
     c.strokeStyle = "rgba(255,238,200,.55)";
@@ -915,6 +927,14 @@ export interface HundZustand {
   schuldig: boolean;
   /** Läuft gerade zum Kaffeeautomaten und bellt ihn an. */
   automatZiel: boolean;
+  /** Phase am Automaten: erst hinrennen, dann vor Ort anbellen und aufgeregt hin/her laufen. */
+  automatPhase: "aus" | "hin" | "vorOrt";
+  /** Verbleibende Anbell-Dauer vor dem nächsten aufgeregten Hin-und-her-Laufen. */
+  automatPause: number;
+  /** Eigener Taktgeber fürs Bellen (unabhängig vom Ruhe-Timer). */
+  bellTimer: number;
+  /** Sichtbarer Bellstoß beim Laufen (Sekunden). */
+  bellMund: number;
 }
 
 export interface HausUmgebung {
@@ -925,6 +945,8 @@ export interface HausUmgebung {
   gardenDoor: number;
   gardenWant: number;
   cellarDoor: number;
+  /** Öffnungsgrad (0..1) der Kellertür oben im Erdgeschoss. */
+  stairDoor?: number;
   smoke: number;
   schlechtesWetter: boolean;
   /** Luni raucht gerade (Raucherstuhl, Zigarette in der Hand). */
@@ -933,11 +955,11 @@ export interface HausUmgebung {
   rauchNeu?: boolean;
   /** Rückruf für ein sanftes Bellen (tief = true für Apollo). */
   onWuff?: (tief: boolean) => void;
-  /** Der Kaffeeautomat macht gerade Lärm (heizen, brühen, Milch). */
+  /** Der Kaffeeautomat vibriert gerade. */
   automatAn?: boolean;
   /** Ort des Automaten (Stockwerk und x), zu dem die Hunde rennen. */
   automatOrt?: { floor: number; x: number };
-  /** Die Hunde schieben eine geschlossene Tür auf, wenn sie im Weg steht. */
+  /** Die Hunde schieben eine geschlossene Tür auf, wenn sie unmittelbar davor stehen. */
   oeffneTuer?: (art: "garten" | "keller") => void;
 }
 
@@ -973,8 +995,17 @@ function erzeugeHund(id: HundId, x: number, face: 1 | -1, startPose: HundPose, t
     renntWeg: false,
     schuldig: false,
     automatZiel: false,
+    automatPhase: "aus",
+    automatPause: 0,
+    bellTimer: 0,
+    bellMund: 0,
   };
 }
+
+/** Ab diesem Öffnungsgrad darf ein Hund durch eine Tür hindurchgehen. */
+const TUER_OFFEN = 0.78;
+/** Mindestabstand zweier Hunde am Ziel, damit sie nie deckungsgleich stehen. */
+const HUND_MINDEST_ABSTAND = 34;
 
 export class HundeWelt {
   readonly hunde: [HundZustand, HundZustand];
@@ -986,6 +1017,21 @@ export class HundeWelt {
   /** Der Kaffeeautomat lief zuletzt / läuft gerade (Übergang zum Bellen). */
   private automatVorher = false;
   private automatLaeuft = false;
+  /** Nachlauf der Kellertür oben im Erdgeschoss, während ein Hund dort ein-/austritt. */
+  private kellerTuerNachlauf = 0;
+
+  /** Braucht gerade ein Hund die offene Kellertür oben im Erdgeschoss? */
+  brauchtKellertuer(): boolean {
+    if (this.kellerTuerNachlauf > 0) return true;
+    for (const h of this.hunde) {
+      if (h.weggelaufen) continue;
+      const s = h.schritte[0];
+      if (!s || s.k !== "treppe" || !s.keller) continue;
+      if (s.nach === 0 && s.t > 0.72) return true;
+      if (s.nach === 1 && s.t >= 0.62) return true;
+    }
+    return false;
+  }
 
   constructor(zufall?: () => number) {
     // Stabiler Zufallsstrom: gleiche Ausgangslage, gleiche Hundetage – und
@@ -1178,11 +1224,16 @@ export class HundeWelt {
 
   /** Pfad zwischen Etagen 0, 1, 2 und innerhalb eines Stockwerks aufbauen. */
   schickeNach(h: HundZustand, zielFloor: 0 | 1 | 2, zielX: number, trab = false, env?: HausUmgebung) {
-    // Durch geschlossene Keller-/Gartentür nicht hindurchplanen
+    // Durch geschlossene Keller-/Gartentür im Alltag niemals hindurchplanen
     if (env) {
-      if (zielFloor === 0 && zielX > HAUS_RECHTS && env.gardenDoor < 0.55) return false;
-      if (zielFloor === 0 && zielX > KELLER_TUER_X && h.floor !== 0 && env.cellarDoor < 0.55) return false;
-      if (h.floor === 0 && (h.x < KELLER_TUER_X) !== (zielX < KELLER_TUER_X) && env.cellarDoor < 0.55) return false;
+      const kellerZielX = zielFloor === 0 ? zielX : TREPPE_KELLER.fussX;
+      if (h.floor === 0) {
+        if ((h.x > HAUS_RECHTS) !== (kellerZielX > HAUS_RECHTS) && env.gardenDoor < TUER_OFFEN) return false;
+        if ((h.x < KELLER_TUER_X) !== (kellerZielX < KELLER_TUER_X) && env.cellarDoor < TUER_OFFEN) return false;
+      } else if (zielFloor === 0) {
+        if (zielX > KELLER_TUER_X && env.cellarDoor < TUER_OFFEN) return false;
+        if (zielX > HAUS_RECHTS && env.gardenDoor < TUER_OFFEN) return false;
+      }
     }
     const weg: Schritt[] = [];
     let fl: 0 | 1 | 2 = h.floor;
@@ -1212,22 +1263,30 @@ export class HundeWelt {
 
   update(dt: number, env: HausUmgebung) {
     this.grussPause = Math.max(0, this.grussPause - dt);
-    // Kaffeeautomat an: beide Hunde rennen bellend hin, egal wo sie sind.
+    this.kellerTuerNachlauf = Math.max(0, this.kellerTuerNachlauf - dt);
+    // Kaffeeautomat vibriert: beide Hunde fangen an zu bellen und rennen zur Maschine.
     const maschineLaert = !!env.automatAn && !!env.automatOrt;
     if (maschineLaert && !this.automatVorher) {
       for (const h of this.hunde) {
         if (h.weggelaufen || h.renntWeg) continue;
         h.automatZiel = true;
+        h.automatPhase = "hin";
+        h.automatPause = 0;
+        h.bellTimer = h.id === "odin" ? 0.08 : 0.44;
+        h.bellMund = 0;
         h.schritte = [];
         h.pose = "stand";
-        h.timer = 0.4;
         h.wartetAufLuni = false;
       }
     } else if (!maschineLaert && this.automatVorher) {
       for (const h of this.hunde) {
         if (!h.automatZiel) continue;
         h.automatZiel = false;
+        h.automatPhase = "aus";
+        h.automatPause = 0;
+        h.bellMund = 0;
         h.schritte = [];
+        if (env.automatOrt) h.face = env.automatOrt.x >= h.x ? 1 : -1;
         h.pose = "stand";
         h.timer = 1.2;
       }
@@ -1324,6 +1383,9 @@ export class HundeWelt {
       const z = env.automatOrt;
       if (!this.automatLaeuft || !z) {
         h.automatZiel = false;
+        h.automatPhase = "aus";
+        h.automatPause = 0;
+        h.bellMund = 0;
         h.schritte = [];
         h.pose = "stand";
         h.timer = 1.2;
@@ -1332,6 +1394,7 @@ export class HundeWelt {
         return;
       }
     }
+    if (h.bellMund > 0) h.bellMund = Math.max(0, h.bellMund - dt);
 
     const imGarten = h.floor === 0 && h.x > HAUS_RECHTS + 2;
 
@@ -1341,10 +1404,10 @@ export class HundeWelt {
       h.gartenZeit += dt;
       const limit = env.schlechtesWetter ? Math.min(h.gartenMax, 90) : h.gartenMax;
       if (!h.gerufen && (h.gartenZeit >= limit || env.gardenWant < 0.5)) {
-        if (env.gardenDoor > 0.55) {
+        if (env.gardenDoor >= TUER_OFFEN) {
           h.gerufen = true;
           h.gartenPause = 75;
-          h.schritte = [{ k: "geh", x: h.id === "odin" ? 768 : 742, trab: true }];
+          h.schritte = [{ k: "geh", x: h.id === "odin" ? 776 : 738, trab: true }];
         } else if (!h.schritte.length && Math.abs(h.x - 854) > 4) {
           // Vor die geschlossene Gartentür setzen und geduldig warten
           h.schritte = [{ k: "geh", x: 854, trab: false }];
@@ -1371,12 +1434,12 @@ export class HundeWelt {
       !imGarten &&
       !h.gerufen &&
       h.gartenPause <= 0 &&
-      env.gardenDoor > 0.65 &&
+      env.gardenDoor >= TUER_OFFEN &&
       env.gardenWant > 0.5 &&
       !h.schritte.length &&
-      (h.floor === 0 && h.x > KELLER_TUER_X + 2 || env.cellarDoor > 0.65)
+      (h.floor === 0 && h.x > KELLER_TUER_X + 2 || env.cellarDoor >= TUER_OFFEN)
     ) {
-      const ziel = h.id === "odin" ? 876 : 906;
+      const ziel = h.id === "odin" ? 872 : 910;
       if (this.schickeNach(h, 0, ziel, true, env)) {
         h.gartenMax = env.schlechtesWetter
           ? 60 + this.zufall() * 60
@@ -1392,7 +1455,7 @@ export class HundeWelt {
       h.x <= HAUS_RECHTS &&
       env.smoke > 0.35 &&
       env.gardenDoor < 0.5 &&
-      env.cellarDoor > 0.55 &&
+      env.cellarDoor >= TUER_OFFEN &&
       !h.schritte.length
     ) {
       this.schickeNach(h, 1, h.id === "odin" ? 336 : 464, false, env);
@@ -1413,63 +1476,155 @@ export class HundeWelt {
     this.naechsteAktion(h, env);
   }
 
-  /** Gemeinsamer Bell-Takt: unterwegs und vor der Maschine gleich oft. */
+  /** Aktueller Ort oder Endziel eines Hundes (verhindert identische Zielwahl). */
+  private zielOderOrtX(h: HundZustand): number {
+    const letzt = h.schritte.at(-1);
+    return letzt && letzt.k === "geh" ? letzt.x : h.x;
+  }
+
+  /** Eigener Bell-Takt für den Automaten: unterwegs und beim Hin-und-her-Laufen durchgehend aktiv. */
   private bellTakt(h: HundZustand, dt: number, env: HausUmgebung) {
-    h.timer -= dt;
-    if (h.timer <= 0) {
+    h.bellMund = Math.max(0, h.bellMund - dt);
+    h.bellTimer -= dt;
+    if (h.bellTimer <= 0) {
       env.onWuff?.(h.id === "apollo");
-      h.timer = 1.3 + this.zufall() * 0.9;
+      h.bellMund = 0.36;
+      h.bellTimer = 0.95 + this.zufall() * 0.65;
     }
   }
 
   /**
-   * Zum Kaffeeautomaten: geschlossene Türen aufschieben, hinrennen und dann
-   * bellend davor stehen, dem Apparat zugewandt. Die Hunde kennen auf dem Weg
-   * nichts anderes.
+   * Zum vibrierenden Kaffeeautomaten: bellend hinrennen (geschlossene Türen erst
+   * unmittelbar vor dem Türblatt aufschieben und abwarten), dann auf getrennten
+   * Seiten anbellen, bellend aufgeregt hin und her laufen, wieder anbellen – und
+   * dabei die ganze Zeit den Automaten im Blick halten.
    */
   private zumAutomaten(h: HundZustand, dt: number, env: HausUmgebung, z: { floor: number; x: number }) {
-    if (h.schritte.length) {
+    const anderer = this.hunde[0] === h ? this.hunde[1] : this.hunde[0];
+    const andererX = anderer.floor === z.floor ? this.zielOderOrtX(anderer) : -999;
+    // Eigene Spannweite links (Odin) und rechts (Apollo) der Maschine: nie deckungsgleich!
+    const bandMin = h.id === "odin" ? z.x - 74 : z.x + 20;
+    const bandMax = h.id === "odin" ? z.x - 22 : z.x + 68;
+
+    if (h.automatPhase !== "vorOrt") {
+      if (
+        h.floor === z.floor &&
+        !h.schritte.length &&
+        h.x >= bandMin - 2 &&
+        h.x <= bandMax + 2 &&
+        Math.abs(h.x - andererX) >= HUND_MINDEST_ABSTAND
+      ) {
+        h.automatPhase = "vorOrt";
+        h.face = z.x >= h.x ? 1 : -1;
+        h.pose = "bark";
+        h.automatPause = 0.85 + this.zufall() * 0.7;
+        this.bellTakt(h, dt, env);
+        return;
+      }
+      if (!h.schritte.length) {
+        let startX = h.id === "odin" ? z.x - 32 : z.x + 30;
+        if (Math.abs(startX - andererX) < HUND_MINDEST_ABSTAND) {
+          startX = h.id === "odin" ? bandMin + 6 : bandMax - 6;
+        }
+        this.schickeNach(h, z.floor as 0 | 1 | 2, startX, true);
+      }
       this.bellTakt(h, dt, env);
       this.bewegeSchritt(h, dt, env);
+      if (!h.schritte.length && h.floor === z.floor) {
+        h.automatPhase = "vorOrt";
+        h.face = z.x >= h.x ? 1 : -1;
+        h.pose = "bark";
+        h.automatPause = 0.85 + this.zufall() * 0.7;
+      }
       return;
     }
-    if (h.floor === z.floor && Math.abs(h.x - z.x) <= 46) {
-      h.face = z.x >= h.x ? 1 : -1;
-      h.pose = "bark";
-      this.bellTakt(h, dt, env);
+
+    if (h.floor !== z.floor) {
+      h.automatPhase = "hin";
       return;
     }
-    // Geschlossene Türen im Weg: die Hunde schieben sie auf und gehen weiter.
-    if (h.floor === 0) {
-      if (h.x > HAUS_RECHTS && env.gardenDoor < 0.55) { env.oeffneTuer?.("garten"); return; }
-      if (h.x > KELLER_TUER_X && env.cellarDoor < 0.55) { env.oeffneTuer?.("keller"); return; }
+
+    this.bellTakt(h, dt, env);
+
+    // Aufgeregt vor dem Automaten hin und her laufen – der Blick bleibt fest auf der Maschine!
+    if (h.schritte.length) {
+      this.bewegeSchritt(h, dt, env, z.x);
+      if (!h.schritte.length) {
+        h.face = z.x >= h.x ? 1 : -1;
+        h.pose = "bark";
+        h.automatPause = 0.85 + this.zufall() * 0.75;
+      }
+      return;
     }
-    if (!this.schickeNach(h, z.floor as 0 | 1 | 2, z.x, true, env)) {
-      // Kein Weg: meist eine geschlossene Tür – aufmachen, im nächsten Bild erneut.
-      env.oeffneTuer?.(h.floor === 0 && h.x > HAUS_RECHTS ? "garten" : "keller");
+
+    // Stehen und die vibrierende Maschine anbellen, danach wieder aufgeregt vor/zurück laufen.
+    h.face = z.x >= h.x ? 1 : -1;
+    h.pose = "bark";
+    h.automatPause -= dt;
+    if (h.automatPause <= 0) {
+      const nahAnMaschine = Math.abs(h.x - z.x) < 42;
+      let ziel = h.id === "odin"
+        ? (nahAnMaschine ? bandMin + this.zufall() * 20 : bandMax - this.zufall() * 16)
+        : (nahAnMaschine ? bandMax - this.zufall() * 20 : bandMin + this.zufall() * 16);
+      ziel = clamp(Math.round(ziel), bandMin, bandMax);
+      if (Math.abs(ziel - andererX) < HUND_MINDEST_ABSTAND) {
+        ziel = h.id === "odin" ? bandMin : bandMax;
+      }
+      if (Math.abs(ziel - h.x) < 14) {
+        ziel = Math.abs(h.x - bandMin) > Math.abs(h.x - bandMax) ? bandMin + 4 : bandMax - 4;
+      }
+      h.schritte = [{ k: "geh", x: ziel, trab: true }];
     }
   }
 
-  private bewegeSchritt(h: HundZustand, dt: number, env: HausUmgebung) {
+  /** Nächste geschlossene Tür im Keller, die auf dem aktuellen Gehweg liegt. */
+  private naechsteTuerSperre(
+    h: HundZustand,
+    zielX: number,
+    env: HausUmgebung,
+  ): { art: "garten" | "keller"; halteX: number; tuerX: number } | null {
+    if (h.floor !== 0) return null;
+    const nachRechts = zielX > h.x;
+    const kellerSperre = (h.x < KELLER_TUER_X) !== (zielX < KELLER_TUER_X) && env.cellarDoor < TUER_OFFEN
+      ? { art: "keller" as const, halteX: h.x < KELLER_TUER_X ? 572 : 616, tuerX: KELLER_TUER_X }
+      : null;
+    const gartenSperre = (h.x < HAUS_RECHTS) !== (zielX < HAUS_RECHTS) && env.gardenDoor < TUER_OFFEN
+      ? { art: "garten" as const, halteX: h.x < HAUS_RECHTS ? 808 : 854, tuerX: HAUS_RECHTS }
+      : null;
+    if (kellerSperre && gartenSperre) return nachRechts ? kellerSperre : gartenSperre;
+    return kellerSperre ?? gartenSperre;
+  }
+
+  private bewegeSchritt(h: HundZustand, dt: number, env: HausUmgebung, blickX?: number) {
     const s = h.schritte[0];
     if (s.k === "geh") {
       if (h.schuldig) h.pose = s.trab ? "trot" : "walk";
-      // Geschlossene Türen respektieren
-      if (h.floor === 0 && !h.schuldig) {
-        if ((h.x < KELLER_TUER_X) !== (s.x < KELLER_TUER_X) && env.cellarDoor < 0.5) {
-          h.schritte = [];
-          h.pose = "sit";
-          h.timer = 4;
+      // Geschlossene Türen gelten für ALLE Hunde ausnahmslos: nie durch ein geschlossenes Blatt laufen.
+      const sperre = this.naechsteTuerSperre(h, s.x, env);
+      if (sperre) {
+        if ((h.automatZiel || h.schuldig) && env.oeffneTuer) {
+          const dir = Math.sign(s.x - h.x);
+          const rest = (sperre.halteX - h.x) * dir;
+          if (rest > 0.6) {
+            const tempo = s.trab ? 68 : 40;
+            const schritt = Math.min(rest, tempo * dt);
+            h.x += dir * schritt;
+            h.face = dir > 0 ? 1 : -1;
+            h.pose = s.trab ? "trot" : "walk";
+            h.gang += schritt * (s.trab ? 0.24 : 0.28);
+            return;
+          }
+          h.face = sperre.tuerX >= h.x ? 1 : -1;
+          env.oeffneTuer(sperre.art);
+          h.pose = "stand";
           return;
         }
-        if ((h.x < HAUS_RECHTS) !== (s.x < HAUS_RECHTS) && env.gardenDoor < 0.45 && !h.schuldig) {
-          h.schritte = [];
-          h.gerufen = false;
-          h.pose = "sit";
-          h.face = h.x > HAUS_RECHTS ? -1 : 1;
-          h.timer = 4;
-          return;
-        }
+        h.schritte = [];
+        if (sperre.art === "garten") h.gerufen = false;
+        h.face = sperre.tuerX >= h.x ? 1 : -1;
+        h.pose = "sit";
+        h.timer = 4;
+        return;
       }
       const dx = s.x - h.x;
       const tempo = s.trab ? 68 : 40;
@@ -1478,6 +1633,7 @@ export class HundeWelt {
       if (Math.abs(dx) <= schritt) {
         h.x = s.x;
         h.schritte.shift();
+        if (blickX !== undefined) h.face = blickX >= h.x ? 1 : -1;
         if (!h.schritte.length) {
           h.gerufen = false;
           if (h.schuldig) {
@@ -1486,14 +1642,42 @@ export class HundeWelt {
             h.pose = "lie";
             h.timer = 120 + this.zufall() * 120;
             h.face = 1;
-          } else this.ankunftsPose(h, env);
+          } else if (blickX === undefined && !(h.automatZiel && h.automatPhase === "vorOrt")) {
+            this.ankunftsPose(h, env);
+          }
         }
       } else {
         h.x += Math.sign(dx) * schritt;
-        h.face = dx > 0 ? 1 : -1;
-        h.gang += schritt * (s.trab ? 0.24 : 0.28);
+        if (blickX !== undefined) {
+          h.face = blickX >= h.x ? 1 : -1;
+          const vorwaerts = (dx > 0) === (h.face > 0);
+          h.gang += (vorwaerts ? 1 : -1) * schritt * (s.trab ? 0.24 : 0.28);
+        } else {
+          h.face = dx > 0 ? 1 : -1;
+          h.gang += schritt * (s.trab ? 0.24 : 0.28);
+        }
       }
       return;
+    }
+
+    // Kellertreppe: oben im Erdgeschoss erst durchtreten, wenn die Kellertür offen ist.
+    if (s.keller) {
+      const stairDoor = env.stairDoor ?? 1;
+      if (s.nach === 0) {
+        if (s.t >= 0.999 && stairDoor < TUER_OFFEN) {
+          this.kellerTuerNachlauf = 0.45;
+          h.pose = "stand";
+          h.face = -1;
+          return;
+        }
+        if (s.t > 0.72) this.kellerTuerNachlauf = 0.35;
+      } else if (s.nach === 1 && s.t >= 0.62) {
+        this.kellerTuerNachlauf = 0.45;
+        if (s.t >= 0.85 && stairDoor < TUER_OFFEN) {
+          h.pose = "stand";
+          return;
+        }
+      }
     }
 
     // Treppe hinauf oder hinunter
@@ -1515,12 +1699,32 @@ export class HundeWelt {
           h.schuldig = false;
           h.pose = "lie";
           h.timer = 120 + this.zufall() * 120;
-        } else this.ankunftsPose(h, env);
+        } else if (!h.automatZiel) this.ankunftsPose(h, env);
       }
     }
   }
 
   private ankunftsPose(h: HundZustand, env: HausUmgebung) {
+    // Nie deckungsgleich auf demselben Fleck stehenbleiben wie der andere Hund.
+    const anderer = this.hunde[0] === h ? this.hunde[1] : this.hunde[0];
+    if (
+      anderer.floor === h.floor &&
+      !anderer.weggelaufen &&
+      !anderer.schritte.length &&
+      Math.abs(h.x - anderer.x) < HUND_MINDEST_ABSTAND
+    ) {
+      const minX = h.floor === 0 ? (h.x > HAUS_RECHTS ? 854 : h.x > KELLER_TUER_X ? 618 : 380) : h.floor === 2 ? 292 : 148;
+      const maxX = h.floor === 0 ? (h.x > HAUS_RECHTS ? 920 : h.x > KELLER_TUER_X ? 806 : 568) : h.floor === 2 ? 470 : 790;
+      const versatz = h.id === "odin" ? -HUND_MINDEST_ABSTAND : HUND_MINDEST_ABSTAND;
+      let ausweich = clamp(anderer.x + versatz, minX, maxX);
+      if (Math.abs(ausweich - anderer.x) < HUND_MINDEST_ABSTAND) {
+        ausweich = clamp(anderer.x - versatz, minX, maxX);
+      }
+      if (Math.abs(ausweich - h.x) > 4) {
+        h.schritte = [{ k: "geh", x: ausweich, trab: false }];
+        return;
+      }
+    }
     const nacht = env.hour >= 22 || env.hour < 6 || env.luniSchlaeft;
     const imGarten = h.floor === 0 && h.x > HAUS_RECHTS + 2;
     if (imGarten) {
@@ -1551,6 +1755,7 @@ export class HundeWelt {
 
   private naechsteAktion(h: HundZustand, env: HausUmgebung) {
     const anderer = this.hunde[0] === h ? this.hunde[1] : this.hunde[0];
+    const andererZiel = (fl: 0 | 1 | 2) => (anderer.floor === fl ? this.zielOderOrtX(anderer) : -999);
     const imGarten = h.floor === 0 && h.x > HAUS_RECHTS + 2;
     const nacht = env.hour >= 22 || env.hour < 6 || env.luniSchlaeft;
 
@@ -1564,7 +1769,7 @@ export class HundeWelt {
     // Im Garten: zwischen Gartenplätzen hin- und herschnüffeln und wedeln
     if (imGarten) {
       if (this.zufall() < 0.65) {
-        const ziel = this.waehleFrei(PLAETZE_GARTEN, anderer.floor === 0 ? anderer.x : -999, 26);
+        const ziel = this.waehleFrei(PLAETZE_GARTEN, andererZiel(0), HUND_MINDEST_ABSTAND);
         h.schritte = [{ k: "geh", x: ziel, trab: this.zufall() < 0.45 }];
       } else {
         h.pose = this.zufall() < 0.55 ? "sniff" : "stand";
@@ -1582,7 +1787,7 @@ export class HundeWelt {
       }
       if (h.pose !== "sleep") {
         const liste = h.floor === 2 ? PLAETZE_SCHLAF : [328, 368, 456];
-        const ziel = this.waehleFrei(liste, anderer.floor === h.floor ? anderer.x : -999, 32);
+        const ziel = this.waehleFrei(liste, andererZiel(h.floor), HUND_MINDEST_ABSTAND);
         if (Math.abs(ziel - h.x) > 18 && h.floor !== 0) {
           this.schickeNach(h, h.floor, ziel, false, env);
           return;
@@ -1597,13 +1802,13 @@ export class HundeWelt {
 
     // Tagsüber: wenn sie noch im Schlafzimmer oder einsam im Keller sind, gern zurück ins EG
     if (h.floor === 2 && env.luniFloor !== 2 && this.zufall() < 0.65) {
-      const ziel = this.waehleFrei(PLAETZE_EG, anderer.floor === 1 ? anderer.x : -999, 34);
+      const ziel = this.waehleFrei(PLAETZE_EG, andererZiel(1), HUND_MINDEST_ABSTAND);
       this.schickeNach(h, 1, ziel, false, env);
       return;
     }
     if (h.floor === 0 && env.gardenDoor < 0.5 && env.luniFloor !== 0 && this.zufall() < 0.7) {
-      if (h.x < KELLER_TUER_X || env.cellarDoor > 0.55) {
-        const ziel = this.waehleFrei(PLAETZE_EG, anderer.floor === 1 ? anderer.x : -999, 34);
+      if (h.x < KELLER_TUER_X || env.cellarDoor >= TUER_OFFEN) {
+        const ziel = this.waehleFrei(PLAETZE_EG, andererZiel(1), HUND_MINDEST_ABSTAND);
         this.schickeNach(h, 1, ziel, false, env);
         return;
       }
@@ -1613,13 +1818,14 @@ export class HundeWelt {
     const z = this.zufall();
     if (z < 0.55) {
       if (h.floor === 0 && h.x > KELLER_TUER_X) {
-        const ziel = this.waehleFrei(PLAETZE_RAUCHER, anderer.floor === 0 ? anderer.x : -999, 30);
+        const ziel = this.waehleFrei(PLAETZE_RAUCHER, andererZiel(0), HUND_MINDEST_ABSTAND);
         this.schickeNach(h, 0, ziel, false, env);
       } else {
-        let ziel = this.waehleFrei(PLAETZE_EG, anderer.floor === 1 ? anderer.x : -999, 34);
+        const besetzt = andererZiel(1);
+        let ziel = this.waehleFrei(PLAETZE_EG, besetzt, HUND_MINDEST_ABSTAND);
         if (env.luniFloor === 1 && this.zufall() < 0.4) {
           const nahe = clamp(env.luniX + (h.id === "odin" ? -34 : 34), 145, 790);
-          if (anderer.floor !== 1 || Math.abs(nahe - anderer.x) > 30) ziel = nahe;
+          if (Math.abs(nahe - besetzt) >= HUND_MINDEST_ABSTAND) ziel = nahe;
         }
         this.schickeNach(h, 1, ziel, this.zufall() < 0.2, env);
       }
@@ -1650,7 +1856,8 @@ export class HundeWelt {
       const s = h.schritte[0];
       const [wx, wy] = this.weltPos(h);
       const aufTreppe = !!s && s.k === "treppe";
-      const kellerClip = aufTreppe && s.keller;
+      const wartetVorKellertuer = aufTreppe && s.keller && s.nach === 0 && s.t >= 0.999;
+      const kellerClip = aufTreppe && s.keller && !wartetVorKellertuer;
       // Beim Durchlaufen der Gartentür Außenwand (830..842) sauber überblenden
       const anWand = h.floor === 0 && h.x > HAUS_RECHTS - 12 && h.x < HAUS_RECHTS + 14;
 
@@ -1667,8 +1874,9 @@ export class HundeWelt {
         gang: h.gang,
         blinzeln: h.blinzeln > 0,
         scale: HUND_SCALE,
-        schatten: !aufTreppe,
+        schatten: !aufTreppe || wartetVorKellertuer,
         guilty: h.schuldig,
+        barking: h.bellMund > 0,
       });
       // Außenwand-Laibung über dem durchschlüpfenden Hund, damit er wirklich DURCH die Tür läuft
       if (anWand) {

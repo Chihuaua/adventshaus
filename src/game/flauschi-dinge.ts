@@ -179,34 +179,34 @@ export const FLAUSCHI_DINGE: readonly FlauschiDing[] = [
   { id: "decke", label: "Minidecke", tuer: 4, x: 150, y: 236, w: 42, h: 24, dauer: 2, beschaeftigt: 4, flocken: 2, klang: [[440, 0.25, "sine", 0.07, 0, 349], [349, 0.35, "sine", 0.06, 0.22, 294]] },
   { id: "laterne", label: "Laterne", tuer: 5, x: 300, y: 64, w: 24, h: 34, dauer: 1.6, beschaeftigt: 4, flocken: 2, klang: [[1047, 0.3, "sine", 0.06, 0], [1568, 0.4, "sine", 0.04, 0.1]] },
 
-  { id: "grammophon", label: "Grammophon", tuer: 12, x: 22, y: 128, w: 70, h: 84, dauer: 5.4, beschaeftigt: 22, muede: 2, flocken: 4, klang: FLAUSCHI_LIED },
+  { id: "grammophon", label: "Grammophon", tuer: 9, x: 22, y: 128, w: 70, h: 84, dauer: 5.4, beschaeftigt: 22, muede: 2, flocken: 4, klang: FLAUSCHI_LIED },
   {
-    id: "pferd", label: "Schaukelpferd", tuer: 13, x: 98, y: 176, w: 84, h: 54, dauer: 4.4, beschaeftigt: 24, muede: 5, flocken: 4,
+    id: "pferd", label: "Schaukelpferd", tuer: 10, x: 98, y: 176, w: 84, h: 54, dauer: 4.4, beschaeftigt: 24, muede: 5, flocken: 4,
     klang: [[392, 0.1, "triangle", 0.1, 0], [523, 0.1, "triangle", 0.1, 0.12], [659, 0.18, "triangle", 0.1, 0.24]],
   },
-  { id: "kranz", label: "Adventskranz", tuer: 17, x: 112, y: 124, w: 50, h: 36, dauer: 3.2, beschaeftigt: 8, flocken: 2, klang: [[880, 0.3, "sine", 0.07, 0], [1320, 0.45, "sine", 0.05, 0.12]] },
+  { id: "kranz", label: "Adventskranz", tuer: 12, x: 112, y: 124, w: 50, h: 36, dauer: 3.2, beschaeftigt: 8, flocken: 2, klang: [[880, 0.3, "sine", 0.07, 0], [1320, 0.45, "sine", 0.05, 0.12]] },
   {
-    id: "bahn", label: "Eisenbahn", tuer: 19, x: 196, y: 232, w: 60, h: 26, dauer: 6, beschaeftigt: 30, muede: 6, flocken: 5,
+    id: "bahn", label: "Eisenbahn", tuer: 14, x: 196, y: 232, w: 60, h: 26, dauer: 6, beschaeftigt: 30, muede: 6, flocken: 5,
     klang: [[466, 0.2, "square", 0.045, 0], [466, 0.42, "square", 0.045, 0.28], [392, 0.42, "square", 0.03, 0.28]],
   },
   {
-    id: "gloeckchen", label: "Glöckchen", tuer: 15, x: 236, y: 40, w: 28, h: 44, dauer: 2.4, beschaeftigt: 5, flocken: 2,
+    id: "gloeckchen", label: "Glöckchen", tuer: 11, x: 236, y: 40, w: 28, h: 44, dauer: 2.4, beschaeftigt: 5, flocken: 2,
     klang: [[1568, 0.5, "sine", 0.12, 0], [2093, 0.4, "sine", 0.05, 0], [1568, 0.5, "sine", 0.1, 0.32], [2093, 0.4, "sine", 0.04, 0.32]],
   },
   {
-    id: "schneekugel", label: "Schneekugel", tuer: 8, x: 410, y: 60, w: 36, h: 42, dauer: 5, beschaeftigt: 10, muede: 8, flocken: 3,
+    id: "schneekugel", label: "Schneekugel", tuer: 7, x: 410, y: 60, w: 36, h: 42, dauer: 5, beschaeftigt: 10, muede: 8, flocken: 3,
     klang: [[1319, 0.4, "sine", 0.06, 0], [1568, 0.4, "sine", 0.05, 0.18], [2093, 0.6, "sine", 0.04, 0.36]],
   },
   {
-    id: "nussknacker", label: "Nussknacker", tuer: 14, x: 456, y: 40, w: 30, h: 62, dauer: 3, hunger: 12, beschaeftigt: 6, flocken: 3,
+    id: "nussknacker", label: "Nussknacker", tuer: 8, x: 456, y: 40, w: 30, h: 62, dauer: 3, hunger: 12, beschaeftigt: 6, flocken: 3,
     klang: [[190, 0.05, "square", 0.12, 1.0], [95, 0.07, "square", 0.1, 1.06], [190, 0.05, "square", 0.1, 1.5]],
   },
-  { id: "fernseher", label: "Mini-Fernseher", tuer: 20, x: 498, y: 46, w: 64, h: 54, dauer: 5, beschaeftigt: 16, muede: 6, flocken: 3, klang: [[660, 0.08, "square", 0.04, 0], [880, 0.1, "square", 0.04, 0.1]] },
+  { id: "fernseher", label: "Mini-Fernseher", tuer: 15, x: 498, y: 46, w: 64, h: 54, dauer: 5, beschaeftigt: 16, muede: 6, flocken: 3, klang: [[660, 0.08, "square", 0.04, 0], [880, 0.1, "square", 0.04, 0.1]] },
   {
-    id: "wanne", label: "Zinkwanne", tuer: 18, x: 462, y: 204, w: 88, h: 52, dauer: 5, sauber: 45, beschaeftigt: 8, flocken: 4,
+    id: "wanne", label: "Zinkwanne", tuer: 13, x: 462, y: 204, w: 88, h: 52, dauer: 5, sauber: 45, beschaeftigt: 8, flocken: 4,
     klang: [[420, 0.1, "sine", 0.08, 0.7, 880], [520, 0.1, "sine", 0.07, 0.95, 1040], [460, 0.1, "sine", 0.07, 1.3, 940], [600, 0.1, "sine", 0.06, 1.7, 1200]],
   },
-  { id: "blech", label: "Plätzchenblech", tuer: 7, x: 554, y: 204, w: 50, h: 52, dauer: 4, beschaeftigt: 12, muede: 4, flocken: 4, klang: [[1760, 0.5, "sine", 0.08, 2.3], [2217, 0.4, "sine", 0.04, 2.3]] },
+  { id: "blech", label: "Plätzchenblech", tuer: 16, x: 554, y: 204, w: 50, h: 52, dauer: 4, beschaeftigt: 12, muede: 4, flocken: 4, klang: [[1760, 0.5, "sine", 0.08, 2.3], [2217, 0.4, "sine", 0.04, 2.3]] },
   {
     id: "baum", label: "Weihnachtsbaum", tuer: 24, x: 612, y: 90, w: 88, h: 166, dauer: 3.2, beschaeftigt: 10, flocken: 3,
     klang: [[1047, 0.2, "sine", 0.07, 2.1], [1319, 0.2, "sine", 0.06, 2.22], [1568, 0.4, "sine", 0.06, 2.34]],

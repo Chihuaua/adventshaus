@@ -176,4 +176,31 @@ test("Streicheln, Nachtruhe und SD-taugliche Speicherung", () => {
   }
 });
 
+test("Keine geschlossenen Türen durchlaufen (Alltag, Zuruf, Kellertreppe)", () => {
+  const w = new H.HundeWelt(() => 0.35);
+  const odin = w.get("odin"), apollo = w.get("apollo");
+  // Im Alltag vor geschlossener Schleusen- und Gartentür halten
+  odin.floor = 0; odin.x = 740;
+  apollo.floor = 0; apollo.x = 880;
+  const zuEnv = {
+    hour: 14, luniFloor: 1, luniX: 350, luniSchlaeft: false,
+    gardenDoor: 0, gardenWant: 0, cellarDoor: 0, stairDoor: 0, smoke: 0, schlechtesWetter: false,
+  };
+  assert.equal(w.schickeNach(odin, 1, 668, false, zuEnv), false, "aus Raucherraum nicht durch geschlossene Schleuse planen");
+  assert.equal(w.schickeNach(apollo, 1, 668, false, zuEnv), false, "aus Garten nicht durch geschlossene Gartentür planen");
+  // Selbst wenn ein Schritt schon lief (oder schuldig aktiv ist), hält der Hund vor dem geschlossenen Blatt
+  odin.schuldig = true;
+  odin.schritte = [{ k: "geh", x: 413, trab: true }];
+  for (let i = 0; i < 80; i++) w.update(0.05, zuEnv);
+  assert.ok(odin.x > 590, "Hund überquert die geschlossene Schleusentür nie");
+  // Auf der Kellertreppe wartet der Hund oben, solange stairDoor geschlossen ist
+  const w2 = new H.HundeWelt(() => 0.35);
+  const o2 = w2.get("odin");
+  o2.floor = 1; o2.x = 523;
+  w2.schickeNach(o2, 0, 413, false);
+  for (let i = 0; i < 40; i++) w2.update(0.05, zuEnv);
+  assert.equal(w2.brauchtKellertuer(), true, "meldet Bedarf für Kellertür im Erdgeschoss");
+  assert.equal(o2.floor, 1, "tritt nicht durch die geschlossene Kellertür");
+});
+
 console.log(`\n${bestanden} Hunde-Tests bestanden.`);

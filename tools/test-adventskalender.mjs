@@ -446,7 +446,7 @@ test("24. Türchen: „Frohe Weihnachten, liebe Luni“ erscheint und bleibt bis
   assert.ok(!texte.includes("Frohe Weihnachten,"), "nach dem Wegklicken ist der Gruß weg");
 
   // Andere Türchen bringen keinen Gruß.
-  const ohne = Object.assign(Object.create(Hs.House.prototype), { ...h, adventStand: { jahr: 2026, offen: [], reihenfolge: [] }, adventTuerenCache: null, adventGruss: false, adventSternT: 0 });
+  const ohne = Object.assign(Object.create(Hs.House.prototype), { ...h, renoWarteschlange: [], raumRenoAktiv: new Set(), adventStand: { jahr: 2026, offen: [], reihenfolge: [] }, adventTuerenCache: null, adventGruss: false, adventSternT: 0 });
   const index5 = A.adventTueren(A.adventMischung(2026)).findIndex((t2) => t2.tag === 5);
   ohne.adventOeffne(index5);
   assert.equal(ohne.adventGruss, false, "Türchen 5 allein bringt keinen Gruß");
