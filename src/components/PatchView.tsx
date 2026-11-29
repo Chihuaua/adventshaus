@@ -70,6 +70,12 @@ export default function PatchView() {
               >
                 ← WEIHNACHTSHAUS
               </a>
+              <a
+                href="#liste"
+                className="rounded bg-[#132a33] px-2.5 py-1 tracking-[0.18em] text-mint-200 ring-1 ring-white/10 transition hover:bg-ink-700"
+              >
+                TÜRCHEN &amp; ZEITEN →
+              </a>
             </div>
             <h1 className="mt-1 font-display text-[20px] leading-none text-mint-50 sm:text-[28px]">
               PATCH &amp; <span className="text-amber-glow">ZIP-DOWNLOAD</span>
