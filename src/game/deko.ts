@@ -1,10 +1,13 @@
 /* =======================================================================
-   WEIHNACHTSDEKO — 24 Stücke, eines pro Adventstürchen
+   WEIHNACHTSDEKO — 24 Stücke, aber erst ab Türchen 14
 
-   Jedes Türchen (1–24) schaltet genau ein Deko-Stück im normalen Haus frei.
-   Bei 0 offenen Türchen ist das Haus ganz normal, bei 24 steht es in voller
-   Pracht (Finale: der große Baum). Nur Canvas-Primitive, keine Texte,
-   keine Interaktion — reines Zuschauen (KI-START Grundsatz 1).
+   Bis einschließlich Türchen 13 bleibt das Haus frei von weihnachtlicher
+   Hausdekoration. Alle 24 Stücke sind erhalten: Die bisher an den Türchen
+   1–13 hängenden Stücke wandern in derselben Reihenfolge auf die Türchen
+   14–24; die bereits ab Türchen 14 platzierten Stücke bleiben, wo sie sind.
+   Bei 24 offenen Türchen steht das Haus in voller Pracht (Finale: der große
+   Baum). Nur Canvas-Primitive, keine Texte, keine Interaktion — reines
+   Zuschauen (KI-START Grundsatz 1).
    Der Stand kommt aus dem Adventskalender-Speicher (Schlüssel/Wert).
 
    DEKO_VORSCHAU_ALLE = true zeigt alles, als wären alle Türchen offen.
@@ -41,6 +44,9 @@ export interface DekoStueck {
   box: { x: number; y: number; w: number; h: number };
 }
 
+/** Weihnachtliche Hausdeko beginnt erst mit diesem Türchen. */
+export const DEKO_START_TUER = 14;
+
 export const DEKO_STUECKE: DekoStueck[] = [
   { tuer: 1, name: "Türkranz", ort: "Haustür außen", box: { x: 149, y: 412, w: 24, h: 25 } },
   { tuer: 2, name: "Fußmatte", ort: "Flur", box: { x: 138, y: 449, w: 44, h: 5 } },
@@ -74,10 +80,22 @@ export const DEKO_STUECKE: DekoStueck[] = [
  * Welches Türchen zeigt welches Deko-Stück (Index = Stück in DEKO_STUECKE).
  * Adventskranz und Tischläufer gehören zusammen zum Kranz-Türchen 19 (Liste
  * im Ausbau): Der Kranz wird mit seinem Tischläufer und den Flammen gebaut.
+ *
+ * Seit der Freigabekorrektur liegt die erste Hausdeko bei Türchen 14:
+ * Die Stücke der bisherigen Türchen 1–13 werden reihum auf 14–24 verteilt,
+ * die Stücke ab Türchen 14 bleiben an ihrem Platz. So ist kein Stück
+ * verloren, und vor Türchen 14 hängt keine Weihnachtsdeko im Haus.
  */
-export const DEKO_TUER: readonly number[] = DEKO_STUECKE.map((s) =>
+const DEKO_GRUPPEN_TUER: readonly number[] = DEKO_STUECKE.map((s) =>
   s.tuer === 8 || s.tuer === 16 ? 19 : s.tuer,
 );
+
+export const DEKO_TUER: readonly number[] = (() => {
+  const frueh = [...new Set(DEKO_GRUPPEN_TUER.filter((t) => t < DEKO_START_TUER))].sort((a, b) => a - b);
+  const spaet = 25 - DEKO_START_TUER;
+  const ziel = new Map(frueh.map((t, i) => [t, DEKO_START_TUER + (i % spaet)]));
+  return DEKO_GRUPPEN_TUER.map((t) => (t < DEKO_START_TUER ? ziel.get(t) ?? DEKO_START_TUER : t));
+})();
 
 /** Aus der Türchen-Sichtbarkeit (Index 0 = Türchen 1) die Sichtbarkeit je Deko-Stück machen. */
 export function dekoSichtbarNachTuer(tuerMaske: readonly boolean[]): boolean[] {

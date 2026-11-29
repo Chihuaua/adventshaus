@@ -94,7 +94,7 @@ import { KlavierMusik, klavierHaendeAt } from "./audio/klavierVoice";
 import { TVKlang } from "./audio/tvVoice";
 import { drawSternennacht } from "./sternennacht";
 import {
-  drawFernbedienung, leseTVStand, neuerTVStand, tvFernTreffer, tvKanaele, tvNaechsterKanal, TV_FERN_STATIONS, TV_KANAL_NAMEN,
+  drawFernbedienung, leseTVStand, neuerTVStand, tvFernTreffer, tvKanaele, TV_FERN_STATIONS, TV_KANAL_NAMEN,
   tvStandardStumm, tvTagesplan, TV_CH1_SCHLEIFE, type TvBlock,
   type TVBefehl, type TVId, type TVInhalt, type TVKanal, type TVStand,
 } from "./tv";
@@ -145,7 +145,7 @@ import {
   stufeZu,
   tuerchenFrei as adventTuerchenFrei,
 } from "./adventshaus-ausbau";
-import { drawDeko, drawDekoLicht, dekoSichtbarNachTuer } from "./deko";
+import { DEKO_TUER, drawDeko, drawDekoLicht, dekoSichtbarNachTuer } from "./deko";
 import { drawKranzAufTisch, drawKranzPaket } from "./kranz";
 
 /** Adventshaus: Diese Stationen warten auf ihre Ausbaustufe (siehe adventshaus-ausbau.ts). */
@@ -159,6 +159,30 @@ const STATION_SCHALTER: Record<string, string> = {
   gol_game: "gol",
   // Odin & Apollo sind vom Adventskalender entkoppelt: immer nutzbar.
 };
+
+/**
+ * Welche Interaktionsgegenstände ein frisch freigeschalteter Schalter ins Haus
+ * bringt. Sie glitzern leicht, bis der Spieler sie zum ersten Mal anklickt.
+ * Reine Sendungs-Freigaben (TV-Programme) sind kein neuer Gegenstand und
+ * stehen deshalb nicht in dieser Zuordnung.
+ */
+const NEU_GLITZER_JE_SCHALTER: Record<string, readonly string[]> = {
+  gol: ["gol_game"],
+  mikrofon: ["mikrofon"],
+  flauschi: ["flauschi_modul"],
+  klavier: ["klavier"],
+  platten: ["platten"],
+  wetter: ["wetterstation"],
+  // Mit der Kaffeeküche wird der alte Automat durch die Senseo ersetzt.
+  weihnachtsdeko: ["kaffee"],
+  kerzen: ["kerzen"],
+  xmaskiste: ["xmaskiste"],
+  lavalampe: ["lavalampe"],
+};
+
+/** So lange liegt zwischen zwei Deko-Einblendungen nach dem Kalender. */
+const DEKO_EINBLENDUNG_ABSTAND = 0.95;
+const DEKO_EINBLENDUNG_START = 0.35;
 
 /** So lange steht die Meldung "Neu im Haus: ..." auf der Buehne. */
 const AUSBAU_MELDUNG_DAUER = 5.2;
@@ -4069,6 +4093,11 @@ export class House {
     this.adventAnims.clear();
     this.adventGruss = false;
     this.adventSternT = 0;
+    this.dekoWartend = [];
+    this.dekoWartezeit = 0;
+    this.dekoLaeuft = false;
+    this.neuGlitzer.clear();
+    saveJson(this.neuGlitzerSchluessel, []);
     this.ausbauNeu();
     this.glassesInHand = false; this.glassesOn = true; this.handyOrt = "tasche";
     this.einzug.start(); this.einzugSpeicherT = 0; this.einzugTour = einzugRundgang(0, SPEED); this.dirty = true;
@@ -4115,6 +4144,14 @@ export class House {
   }
   /** Sichtbarkeitsmaske der 24 Deko-Stuecke (Index 0 = Tuerchen 1). */
   private dekoMaske: boolean[] = [];
+  /** Zielbild aus allen geöffneten Türchen – wird erst nach dem Kalender sichtbar. */
+  private dekoZielMaske: boolean[] = [];
+  /** Deko-Gruppen, die nach dem Kalender nacheinander eingeblendet werden. */
+  private dekoWartend: { tuer: number; indizes: number[]; titel: string }[] = [];
+  private dekoWartezeit = 0;
+  private dekoLaeuft = false;
+  /** Frisch freigeschaltete Interaktionsgegenstände, die noch angeklickt werden müssen. */
+  private neuGlitzer = new Set<string>();
   /** Vorschau-Stufe aus dem Hash ("#adventshaus/12"), null = echter Stand. */
   private ausbauVorschau: number | null = null;
   /** Meldung "Neu im Haus: ..." mit Restlaufzeit in Sekunden. */
@@ -4462,8 +4499,9 @@ export class House {
 
   /**
    * Der Kranz kommt am 1. Advent, sieben Minuten nach dem Spielstart –
-   * genau einmal. Keine Erinnerungsbesuche mehr: Der Frosch kommt nur noch
-   * für Kranz, Kalender und Renovierung.
+   * genau einmal. Im Adventshaus kommt der Froschbote nur zur Einrichtung,
+   * für den Kranz und für den Kalender; keine Renovierungs- oder
+   * Erinnerungsbesuche.
    */
   private updateAdventPost() {
     if (this.welt === "adventshaus" && this.einzug.phase !== "fertig") return;
@@ -4562,23 +4600,169 @@ export class House {
     return this.ausbauSet?.has(schalter) === true;
   }
 
-  /** Ausbaustand aus den offenen Tuerchen des Adventskalenders neu rechnen. */
-  private ausbauNeu() {
+  /**
+   * Ausbaustand aus den offenen Tuerchen des Adventskalenders neu rechnen.
+   * `dekoSofort` gilt nur beim Laden und beim Neustart des Hauses. Nach einem
+   * geoeffneten Tuerchen bleiben die Deko-Stuecke unsichtbar, bis die grosse
+   * Kalenderansicht geschlossen ist; erst dann erscheinen sie nacheinander.
+   */
+  private ausbauNeu(dekoSofort = true) {
     if (this.welt !== "adventshaus") return;
     const vorschau = this.ausbauVorschau ?? AUSBAU_VORSCHAU_TUERCHEN;
     this.ausbauSet = ausbauSchalter(this.adventStand.offen, vorschau);
-    this.dekoMaske = dekoSichtbarNachTuer(dekoMaskeAusbau(this.adventStand.offen, vorschau));
+    this.dekoZielMaske = dekoSichtbarNachTuer(dekoMaskeAusbau(this.adventStand.offen, vorschau));
+    if (dekoSofort) {
+      this.dekoMaske = [...this.dekoZielMaske];
+      this.dekoWartend = [];
+      this.dekoWartezeit = 0;
+      this.dekoLaeuft = false;
+    }
     this.dirty = true;
   }
 
   /** Nach einem geoeffneten Tuerchen: Schalter nachziehen und kurz Bescheid sagen. */
   private ausbauNachTuerchen(tag: number) {
     if (this.welt !== "adventshaus") return;
-    this.ausbauNeu();
+    this.ausbauNeu(false);
     const stufe = stufeZu(tag);
     if (!stufe) return;
+    this.dekoEinreihen(tag, stufe.titel);
+    this.neuGlitzerMerken(stufe);
     this.ausbauMeldung = `Neu im Haus: ${stufe.titel}`;
     this.ausbauMeldungT = 5.2;
+  }
+
+  /** Eine Deko-Gruppe für ein geöffnetes Türchen zum späteren Einblenden vormerken. */
+  private dekoEinreihen(tag: number, titel: string) {
+    const indizes: number[] = [];
+    DEKO_TUER.forEach((tuer, index) => {
+      if (tuer === tag && this.dekoZielMaske[index] && !this.dekoMaske[index]) indizes.push(index);
+    });
+    if (!indizes.length) return;
+    const wartend = (this.dekoWartend ??= []);
+    if (!wartend.some((g) => g.tuer === tag)) wartend.push({ tuer: tag, indizes, titel });
+  }
+
+  /** Erst nach dem Schließen der Großansicht: Deko-Gruppen nacheinander zeigen. */
+  private dekoWarteschlangeStarten() {
+    if (!this.dekoWartend?.length) return;
+    this.dekoLaeuft = true;
+    this.dekoWartezeit = DEKO_EINBLENDUNG_START;
+  }
+
+  /** Rückt alle DEKO_EINBLENDUNG_ABSTAND Sekunden die nächste Deko-Gruppe ins Bild. */
+  private updateDekoEinblendung(dt: number) {
+    if (!this.dekoLaeuft) return;
+    // Solange die große Tafel offen ist, ruht die Einblendung.
+    if (this.adventFullscreen || this.adventZoomT > 0) return;
+    const wartend = (this.dekoWartend ??= []);
+    if (!wartend.length) {
+      this.dekoLaeuft = false;
+      this.dekoWartezeit = 0;
+      return;
+    }
+    this.dekoWartezeit -= dt;
+    if (this.dekoWartezeit > 0) return;
+    const gruppe = wartend.shift()!;
+    for (const index of gruppe.indizes) this.dekoMaske[index] = true;
+    this.dirty = true;
+    this.dekoWartezeit = DEKO_EINBLENDUNG_ABSTAND;
+    if (!wartend.length) this.dekoLaeuft = false;
+  }
+
+  private get neuGlitzerSchluessel() {
+    return `lcp1.welt.${this.welt}.neu-glitzer.v1`;
+  }
+
+  /** Nach einem Neuladen glitzern noch nicht angeklickte Gegenstände weiter. */
+  private neuGlitzerLaden() {
+    if (this.welt !== "adventshaus") {
+      this.neuGlitzer = new Set();
+      return;
+    }
+    const erlaubt = new Set<string>(Object.values(NEU_GLITZER_JE_SCHALTER).flat());
+    const roh = loadJson<unknown>(this.neuGlitzerSchluessel);
+    this.neuGlitzer = new Set(
+      Array.isArray(roh) ? roh.filter((id): id is string => typeof id === "string" && erlaubt.has(id)) : [],
+    );
+  }
+
+  /** Frisch freigeschaltete Interaktionsgegenstände glitzern bis zum ersten Klick. */
+  private neuGlitzerMerken(stufe: { schalter?: string }) {
+    const ziele = stufe.schalter ? NEU_GLITZER_JE_SCHALTER[stufe.schalter] : undefined;
+    if (!ziele?.length) return;
+    const set = (this.neuGlitzer ??= new Set());
+    let geaendert = false;
+    for (const ziel of ziele) {
+      if (!set.has(ziel)) { set.add(ziel); geaendert = true; }
+    }
+    if (!geaendert) return;
+    saveJson(this.neuGlitzerSchluessel, [...set]);
+    this.dirty = true;
+  }
+
+  /** Erster Klick auf den Gegenstand: Glitzer dauerhaft beenden. */
+  private neuGlitzerErledigt(id: string) {
+    if (!this.neuGlitzer?.delete(id)) return;
+    saveJson(this.neuGlitzerSchluessel, [...this.neuGlitzer]);
+    this.dirty = true;
+  }
+
+  /** Leichte Funken um ein noch unberührtes Interaktionsobjekt. */
+  private drawNeuGlitzer(c: C) {
+    if (this.welt !== "adventshaus" || this.einzugLeer || !this.neuGlitzer?.size) return;
+    if (this.tvZoom || this.adventFullscreen || !this.stations?.length) return;
+    for (const id of this.neuGlitzer) {
+      if (!this.stationFrei(id)) continue;
+      if (id === "flauschi_modul" && !this.flauschiModulSichtbar) continue;
+      if (id === "gol_game" && !this.golOnShelf) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      if (id === "wetterstation") {
+        // Die Wettertafel ist eine Bildschirmfläche links; der Schalter unten
+        // ist der eigentliche Gegenstand, den der Spieler zuerst bedient.
+        x0 = 194; y0 = 570; x1 = 266; y1 = 600;
+      } else {
+        const st = this.stations.find((s) => s.id === id);
+        if (!st?.hits.length) continue;
+        for (const [x, y, w, h] of st.hits) {
+          x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h);
+        }
+      }
+      if (!Number.isFinite(x0)) continue;
+      const seed = [...id].reduce((n, ch) => (n + ch.charCodeAt(0)) % 97, 0);
+      const punkte = [
+        [0.18, -4], [0.58, -3], [1.04, 0.24], [1.03, 0.7],
+        [0.78, 1.03], [0.34, 1.02], [-0.04, 0.68], [-0.03, 0.27],
+      ] as const;
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      punkte.forEach(([ux, uy], i) => {
+        const welle = 0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + i * 1.37 + seed);
+        const px = x0 + (x1 - x0) * ux;
+        const py = y0 + (y1 - y0) * uy;
+        const gross = 1.1 + welle * 1.25 + (i % 3 === 0 ? 0.35 : 0);
+        const alpha = 0.16 + welle * 0.34;
+        c.save();
+        c.translate(px, py);
+        c.rotate(this.elapsed * 0.35 + i);
+        c.globalAlpha = alpha;
+        c.fillStyle = i % 2 ? "#ffe6a8" : "#d9fff0";
+        c.beginPath();
+        c.moveTo(0, -gross * 1.9);
+        c.lineTo(gross * 0.62, 0);
+        c.lineTo(0, gross * 1.9);
+        c.lineTo(-gross * 0.62, 0);
+        c.closePath();
+        c.fill();
+        c.globalAlpha = alpha * 0.5;
+        c.beginPath();
+        c.arc(0, 0, gross * 1.8, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      });
+      c.restore();
+    }
   }
 
   /** Festliche Fassung: Weihnachtshaus immer, Adventshaus ab Tuerchen 16. */
@@ -4657,7 +4841,10 @@ export class House {
       const raum = this.renoWarteschlange.shift()!;
       this.raumRenoStart(raum);
     }
-    // Ein Besuch mit dem Renovierungsmaterial, wenn der Frosch gerade frei ist.
+    // Im Adventshaus kommt der Froschbote nicht für Renovierungsmaterial:
+    // Er erscheint nur zur Einrichtung, für den Kranz und den Kalender.
+    if (this.welt === "adventshaus") return;
+    // Andere Häuser behalten den Materialboten, wenn der Frosch gerade frei ist.
     this.renoLiefert = true;
     this.renoFrostT = 0;
     if (!this.post.aktiv && !this.post.paketVorTuer && !this.post.anDerTuer) this.post.start();
@@ -5417,6 +5604,7 @@ export class House {
     // Adventshaus: Ausbaustand aus dem Kalender laden, bevor irgendetwas zeichnet.
     this.adventStandPruefen();
     this.ausbauNeu();
+    this.neuGlitzerLaden();
     this.steineSetzen();
     if (["eintreten", "gruss", "austreten"].includes(this.nikolaus.phase)) {
       this.gardenWant = this.gardenDoor = 1;
@@ -5744,7 +5932,11 @@ export class House {
       return;
     }
     if (sl.aktion === "post") {
-      // Poststein: Zustellung starten (läuft sie schon, wird nichts getan)
+      // Im Adventshaus kommt der Froschbote nur zur Einrichtung, für den
+      // Adventskranz und für den Adventskalender. Der Poststein löst dort
+      // keinen zusätzlichen Besuch aus.
+      if (this.welt === "adventshaus") return;
+      // Andere Häuser behalten ihre freie Postzustellung über den Poststein.
       if (!this.post.aktiv) {
         sfx.ui();
         this.post.start();
@@ -6010,6 +6202,7 @@ export class House {
     // Wetterstation: reine GUI, klickbar ohne Lunis Weg (auch im normalen Haus).
     const wt = wetterStationHit(wetterStationLayout(this.wetter, this.wetterAdd, this.wetterOffen, this.wetterSichtbar), x, y);
     if (wt?.befehl) {
+      this.neuGlitzerErledigt("wetterstation");
       this.wetterBefehl(wt.befehl);
       sfx.ui();
       return;
@@ -6040,6 +6233,8 @@ export class House {
     }
     const st = this.pick(x, y);
     if (st) {
+      // Erster Klick beendet das Glitzer eines frisch freigeschalteten Gegenstands.
+      this.neuGlitzerErledigt(st.id);
       // Über command() laufen, damit Tür-, Rauch- und WC-Logik greifen
       this.command(st.id);
       this.hover = st;
@@ -7659,6 +7854,7 @@ export class House {
     this.updateRaumReno(dt);
     this.updateMuell(dt);
     this.updateAdventPost();
+    this.updateDekoEinblendung(dt);
     this.updateKranz(dt);
     if (this.welt === "adventshaus" && this.einzug.phase === "geschenk" && this.kranzAufTisch) {
       this.einzug.geschenkFertig(); saveJson(EINZUG_SCHLUESSEL, this.einzug.stand());
@@ -9820,6 +10016,7 @@ export class House {
     // Klingel-Sprechblase und Scheinwerfer liegen über der Lichtschicht
     if (this.postWelt) this.post.drawOverlay(ctx, this.night);
     drawWetterStation(ctx, this.wetter, this.wetterAdd, this.wetterHover, this.wetterOffen, this.wetterSichtbar);
+    this.drawNeuGlitzer(ctx);
     if (this.welt === "adventshaus") drawStein(ctx, "tag1", this.elapsed, TAG1_STEIN.x, TAG1_STEIN.y);
     if (this.festlich) {
       drawWeihnachtsschlitten(ctx, this.elapsed, this.ufoOffen, this.ufoOffen ? this.ufoZeile : -1, PATCH_EINTRAEGE, this.ufoHover);
@@ -11281,12 +11478,32 @@ export class House {
     c.fillText(label, x + 2 - off + tw, y + h - 1.8);
   }
 
+  /**
+   * Kanäle, die dieses Gerät gerade anbieten darf. Im Adventshaus läuft
+   * das Musikvideo sofort ab der Einrichtung; alle übrigen Fernsehprogramme
+   * kommen mit Türchen 11. Konsole und eingelegte Spielmodule bleiben eigene
+   * Geräte und sind keine Sendungen.
+   */
+  private tvKanaeleSichtbar(which: TVId): TVKanal[] {
+    const alle = tvKanaele(which, this.golInserted, this.flauschiAktiv);
+    if (this.welt !== "adventshaus" || this.hat("tv")) return alle;
+    const erlaubt = new Set<TVKanal>(["musik", "konsole", "gol", "flauschi"]);
+    return alle.filter((k) => erlaubt.has(k));
+  }
+
+  /** Nächster Kanal nur innerhalb der gerade freigegebenen Kanäle. */
+  private tvNaechsterSichtbar(which: TVId, aktuell: TVKanal, richtung: 1 | -1): TVKanal {
+    const liste = this.tvKanaeleSichtbar(which);
+    const i = Math.max(0, liste.indexOf(aktuell));
+    return liste[(i + richtung + liste.length) % liste.length];
+  }
+
   /** Welcher Inhalt aktuell auf einem der beiden TV-Geräte läuft. */
   private tvContent(which: TVId): TVInhalt {
     if (this.tvManual[which] === false) return "off";
     const gewaehlt = this.tvDaten[which].kanal;
     if (gewaehlt && ((this.activity?.screen === which && !this.cur) || this.tvManual[which] === true)) {
-      return tvKanaele(which, this.golInserted, this.flauschiAktiv).includes(gewaehlt) ? gewaehlt : "musik";
+      return this.tvKanaeleSichtbar(which).includes(gewaehlt) ? gewaehlt : "musik";
     }
     if (which === "tv_d" && this.golInserted && this.tvMode === "gol" && this.golState) return "gol";
     if ((this.activity?.screen === which && !this.cur) || this.tvManual[which] === true) {
@@ -11327,7 +11544,7 @@ export class House {
     if (id === "power") this.toggleTvPower(which);
     else if (id === "stumm") daten.stumm = !(daten.stumm ?? tvStandardStumm(this.tvKanal(which)));
     else if (id === "kanal_hoch" || id === "kanal_runter") {
-      daten.kanal = tvNaechsterKanal(which, this.tvKanal(which), id === "kanal_hoch" ? 1 : -1, this.golInserted, this.flauschiAktiv);
+      daten.kanal = this.tvNaechsterSichtbar(which, this.tvKanal(which), id === "kanal_hoch" ? 1 : -1);
       this.tvManual[which] = true;
       if (istTvSendung(daten.kanal)) {
         const starts = (this.tvSendungStart ??= {});
@@ -11568,7 +11785,10 @@ export class House {
       sfx.ensure();
       if (this.stationFokus.id === TAG1_RUF.id) this.tag1Start();
       else if (this.steinStationen.includes(this.stationFokus)) this.steinWechsel(this.stationFokus);
-      else this.command(this.stationFokus.id);
+      else {
+        this.neuGlitzerErledigt(this.stationFokus.id);
+        this.command(this.stationFokus.id);
+      }
     } else if (e.code === "Escape" && this.stationFokus) {
       this.stationFokus = null;
       this.hover = null;
@@ -15330,8 +15550,10 @@ export class House {
         this.adventWarteT = 0;
         this.dirty = true;
         if (this.activity?.id === "adventskalender") this.finishActivity();
-        // Erst jetzt: Renovierungsanimationen und der Frosch mit dem Material.
+        // Erst jetzt: Renovierungsanimationen und das Material.
         this.renoWarteschlangeStarten();
+        // Und erst jetzt die neuen Deko-Stücke – bei mehreren Türchen nacheinander.
+        this.dekoWarteschlangeStarten();
       }
     }
   }

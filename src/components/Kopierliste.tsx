@@ -4,6 +4,8 @@ import {
   KALENDER_REGELN,
   kalenderAlsText,
   SCHMUCK_REIHENFOLGE,
+  SOFORT_AB_EINRICHTUNG,
+  SOFORT_TEXT,
   STATUS_TEXT,
   TUEREN,
   TV_TEXT,
@@ -20,7 +22,7 @@ import { PATCH_ZIP } from "@/game/patch";
 
 const GRUPPEN: readonly EreignisGruppe[] = ["taeglich", "woechentlich", "jaehrlich", "hintergrund"];
 
-type KopierZiel = "alles" | "tueren" | "kalender" | "ereignisse" | `tuer-${number}` | `ereignis-${string}` | null;
+type KopierZiel = "alles" | "sofort" | "tueren" | "kalender" | "ereignisse" | `tuer-${number}` | `ereignis-${string}` | null;
 
 async function inZwischenablage(text: string): Promise<boolean> {
   try {
@@ -207,7 +209,7 @@ export default function Kopierliste() {
     setKopiert(ok ? ziel : null);
     setHinweis(
       ok
-        ? `${ziel === "alles" ? "Die ganze Liste" : ziel === "tueren" ? "Türchen und Deko" : ziel === "kalender" ? "Kalenderregeln und Schmuck-Reihenfolge" : ziel === "ereignisse" ? "Alle Zeitereignisse" : "Der Eintrag"} liegt in der Zwischenablage.`
+        ? `${ziel === "alles" ? "Die ganze Liste" : ziel === "sofort" ? "Die Sofort-Freigaben" : ziel === "tueren" ? "Türchen und Deko" : ziel === "kalender" ? "Kalenderregeln und Schmuck-Reihenfolge" : ziel === "ereignisse" ? "Alle Zeitereignisse" : "Der Eintrag"} liegt in der Zwischenablage.`
         : "Kopieren wurde vom Browser blockiert. Bitte die Liste als .txt herunterladen.",
     );
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -252,7 +254,7 @@ export default function Kopierliste() {
               TÜRCHEN &amp; <span className="text-amber-glow">ZEITEN</span>
             </h1>
             <p className="mt-2 max-w-[640px] text-[12.5px] leading-relaxed text-mint-200 sm:text-[13.5px]">
-              Alle 24 Adventshaus-Türchen mit dem, was sie freischalten, und alle Abläufe, die an Uhrzeit, Wochentag oder Datum hängen.
+              Alle 24 Adventshaus-Türchen mit dem, was sie freischalten, die drei Sofort-Freigaben und alle Abläufe, die an Uhrzeit, Wochentag oder Datum hängen.
             </p>
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -282,6 +284,25 @@ export default function Kopierliste() {
             {TV_TEXT.sendungen} TV-Sendungen · je {TV_TEXT.sendungsLaenge} · CH1 im Automatikbetrieb höchstens dreimal.
           </p>
         </div>
+
+        <section className="mt-4 rounded-xl bg-[#0a1c23]/92 p-3.5 ring-1 ring-white/10 sm:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[11px] tracking-[0.18em] text-amber-glow">SOFORT AB DER EINRICHTUNG</h2>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-mint-400">Diese drei Dinge brauchen kein Türchen.</p>
+            </div>
+            <KopierKnopf art="klein" text={SOFORT_TEXT} ziel="sofort" kopiert={kopiert} onKopieren={kopiere} />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {SOFORT_AB_EINRICHTUNG.map((e) => (
+              <div key={e.name} className="rounded-lg bg-[#07161c] p-2.5 ring-1 ring-white/8">
+                <div className="text-[12.5px] font-semibold leading-snug text-mint-50">{e.name}</div>
+                <div className="mt-0.5 text-[10px] uppercase tracking-[0.14em] text-teal">{e.ort}</div>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-mint-200">{e.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <a
