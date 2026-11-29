@@ -204,6 +204,9 @@ adventskalender-lampen | src/game/advent-weltraum.ts | adventLampen
 adventskalender-sonntage | src/game/advent-weltraum.ts | adventsSonntage
 adventskalender-rahmenzier | src/game/advent-weltraum.ts | adventBrettZier
 adventskalender-schmuck | src/game/advent-schmuck.ts | adventSchmuck
+adventskalender-deko-nach-schliessen | src/game/house.ts | dekoWarteschlangeStarten
+adventskalender-neu-glitzer | src/game/house.ts | neuGlitzerMerken
+adventskalender-neuigkeiten-tests | tools/test-neuigkeiten.mjs | Neuigkeiten-Tests
 adventskalender-schmuckliste | src/game/advent-schmuck.ts | ADVENT_SCHMUCK
 adventskalender-ecken | src/game/advent-schmuck.ts | adventSchmuckGlanz
 adventskalender-tuerchenbilder | src/game/advent-spielbilder.ts | adventBildSpiel

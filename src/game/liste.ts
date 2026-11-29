@@ -21,7 +21,7 @@ import {
   type AusbauArt,
 } from "./adventshaus-ausbau";
 import { ABEND_ZIEL } from "./abendzeiten";
-import { DEKO_STUECKE, DEKO_TUER } from "./deko";
+import { DEKO_START_TUER, DEKO_STUECKE, DEKO_TUER } from "./deko";
 import { PATCH_ZIP } from "./patch";
 import { TAGES_ZEITEN } from "./tagesroutine";
 import { SENDUNG_DAUER, TV_SENDUNGEN } from "./tv-sendungen";
@@ -52,7 +52,7 @@ const ART_NAMEN: Record<AusbauArt, string> = {
   ereignis: "Ereignis",
 };
 
-/** Die zwei Stücke, die laut DEKO_TUER am Kranz-Türchen hängen. */
+/** Welche Deko-Stücke an welchem Türchen hängen (Kranz und Tischläufer zusammen). */
 const DEKO_JE_TUER = (() => {
   const map = new Map<number, TuerDeko[]>();
   DEKO_STUECKE.forEach((stueck, index) => {
@@ -84,8 +84,45 @@ export const KALENDER_REGELN = [
   "An jedem erreichten Adventssonntag leuchtet eine weitere Glaskugel in einer Ecke der Tafel; am 4. Advent leuchten alle vier.",
   "Türchen 24 zeigt den Weihnachtsgruß. Wer die Türchen in der Reihenfolge 1–24 öffnet, bekommt zusätzlich den goldenen Stern.",
   "Die Türchen liegen pro Jahr an einer neuen Stelle; die Zahlen bleiben 1–24.",
+  `Die weihnachtlichen Hausdekorationen beginnen mit Türchen ${DEKO_START_TUER}. Die Stücke aus den früheren Türchen 1–13 sind erhalten und auf die Türchen ${DEKO_START_TUER}–24 verteilt.`,
+  "Neue Hausdeko erscheint erst, wenn die große Kalenderansicht geschlossen ist. Wurden mehrere Türchen geöffnet, kommen ihre Deko-Stücke nacheinander ins Bild.",
+  "Frisch freigeschaltete Interaktionsgegenstände – etwa Klavier, Mikrofon, Plattenspieler, Lavalampe oder Kaffeeküche – glitzern leicht, bis sie zum ersten Mal angeklickt wurden.",
   "Adventskranz und Tischläufer hängen beide am Kranz-Türchen 19. Türchen 8 und 16 haben deshalb kein eigenes Deko-Stück.",
 ] as const;
+
+/* --------------------- Sofort ab der Einrichtung ----------------------- */
+
+export interface SofortFreigabe {
+  name: string;
+  ort: string;
+  text: string;
+}
+
+/**
+ * Diese drei Dinge sind nicht an ein Türchen gebunden: Sie sind ab dem
+ * eingerichteten Haus da. Das Fernseh-Musikvideo ist der einzige Kanal;
+ * die übrigen Programme kommen mit Türchen 11.
+ */
+export const SOFORT_AB_EINRICHTUNG: readonly SofortFreigabe[] = [
+  {
+    name: "Saxophon spielen",
+    ort: "Musikzimmer",
+    text: "Luni kann das Saxophon von Anfang an nehmen und spielen.",
+  },
+  {
+    name: "TV-Programm Musikvideo",
+    ort: "Wohnzimmer",
+    text: "CH1 (Musikvideo) läuft ab Einrichtung. Die übrigen Fernsehprogramme kommen mit Türchen 11.",
+  },
+  {
+    name: "Alter Kaffeeautomat",
+    ort: "Küche",
+    text: "Der alte Automat ist von Anfang an nutzbar. Mit Türchen 17 ersetzt ihn die Senseo.",
+  },
+] as const;
+
+export const SOFORT_TEXT = `SOFORT AB DER EINRICHTUNG
+${SOFORT_AB_EINRICHTUNG.map((e) => `• ${e.name} (${e.ort}) – ${e.text}`).join("\n")}`;
 
 export const SCHMUCK_REIHENFOLGE: readonly string[] = ADVENT_SCHMUCK;
 
@@ -147,8 +184,8 @@ export const ZEITEREIGNISSE: readonly ZeitEreignis[] = [
     gruppe: "taeglich",
     zeit: `nach dem Aufwachen bis ${hhmm(TAGES_ZEITEN.westeBis)}`,
     titel: "Morgenkaffee",
-    was: "Zwei Tassen Kaffee, danach eine Zigarette. Im Adventshaus ist der Morgenkaffee als Türchen 21 geführt.",
-    bedingung: "Einmal pro Kalendertag; bei der Senseo mit echten Aufheiz- und Brühzeiten.",
+    was: "Zwei Tassen Kaffee, danach eine Zigarette. Im Adventshaus ist der Morgenkaffee als Türchen 21 geführt; der alte Kaffeeautomat läuft schon ab der Einrichtung.",
+    bedingung: "Einmal pro Kalendertag; bei der Senseo mit echten Aufheiz- und Brühzeiten. Die Senseo ersetzt den alten Automaten mit Türchen 17.",
     quelle: "src/game/house.ts · tagesPruefen / kaffee.ts",
   },
   {
@@ -211,7 +248,7 @@ export const ZEITEREIGNISSE: readonly ZeitEreignis[] = [
     zeit: "Tageswechsel",
     titel: "Neuer Fernsehtag",
     was: "Luni bekommt eine neue Tagesroutine. Die 12 Sendungen dauern je exakt 5 Minuten; CH1 (Musikvideo) läuft höchstens dreimal.",
-    bedingung: `Jeden Tag anders; NMS ist überproportional häufig vertreten und wird beim Essen bevorzugt. Alle ${TV_SENDUNGEN.length} Sendungen starten stumm, NMS und CH1 haben Ton, MUTE übersteuert je Fernseher. Eigene Kanalwahl hat Vorrang.`,
+    bedingung: `Jeden Tag anders; NMS ist überproportional häufig vertreten und wird beim Essen bevorzugt. Alle ${TV_SENDUNGEN.length} Sendungen starten stumm, NMS und CH1 haben Ton, MUTE übersteuert je Fernseher. Eigene Kanalwahl hat Vorrang. Im Adventshaus ist vor Türchen 11 nur CH1 (Musikvideo) verfügbar.`,
     quelle: "src/game/tv.ts · tvTagesplan / tvStandardStumm",
   },
   {
@@ -263,8 +300,8 @@ export const ZEITEREIGNISSE: readonly ZeitEreignis[] = [
     gruppe: "jaehrlich",
     zeit: "1. Adventssonntag (27.11.–03.12.)",
     titel: "Kranz per Post",
-    was: "Der Postfrosch bringt einmalig das Paket mit dem Adventskranz. Luni packt ihn aus und stellt ihn auf den Tisch.",
-    bedingung: "Nur im normalen, Weihnachts- und Adventshaus, nur einmal und nur sieben Minuten nach dem Spielstart. Keine Erinnerungsbesuche.",
+    was: "Im normalen und Weihnachtshaus bringt der Froschbote einmalig den Adventskranz. Im Adventshaus kommt der Kranz mit dem Einrichtungspaket.",
+    bedingung: "Im Adventshaus kein zusätzlicher Kranzbesuch: Der Froschbote kommt dort nur zur Einrichtung, für den Kranz und den Kalender. Keine Erinnerungsbesuche.",
     quelle: "src/game/house.ts · updateAdventPost",
   },
   {
@@ -337,9 +374,18 @@ export const ZEITEREIGNISSE: readonly ZeitEreignis[] = [
     gruppe: "hintergrund",
     zeit: "15 Sekunden nach dem Einzug",
     titel: "Kalender kommt an",
-    was: "Der Lieferfrosch bringt das Paket mit dem Adventskalender. Danach hängt die Tafel im Wohnzimmer und kann geöffnet werden.",
-    bedingung: "Nur im Adventshaus. Wird die Fahrt durch Neuladen unterbrochen, versucht er es nach spätestens 60 Sekunden erneut.",
+    was: "Der Froschbote bringt das Paket mit dem Adventskalender. Danach hängt die Tafel im Wohnzimmer und kann geöffnet werden.",
+    bedingung: "Nur im Adventshaus und nur einmal. Wird die Fahrt durch Neuladen unterbrochen, versucht er es nach spätestens 60 Sekunden erneut.",
     quelle: "src/game/house.ts · updateKalenderlieferung",
+  },
+  {
+    id: "froschbote",
+    gruppe: "hintergrund",
+    zeit: "drei Anlässe",
+    titel: "Froschbote kommt nur bei Einrichtung, Kranz und Kalender",
+    was: "Ein Besuch zur Einrichtung des Hauses, ein Besuch mit dem Adventskranz und ein Besuch mit dem Adventskalender. Danach kommt er nicht mehr von selbst.",
+    bedingung: "Im Adventshaus lösen weder Renovierungs-Türchen noch der Post-Stein einen weiteren Besuch aus. Auch Erinnerungsbesuche entfallen.",
+    quelle: "src/game/house.ts · updateKalenderlieferung / updateAdventPost / renoWarteschlangeStarten",
   },
   {
     id: "kalenderschmuck",
@@ -378,6 +424,7 @@ export const LISTEN_KOPF = [
 export const STATUS_TEXT = [
   `Adventshaus-Türchen: ${ADVENT_TUERCHEN_DATUM ? "Datumsregel aktiv" : "Teststand – alle 24 freigegeben"}.`,
   `Kalendertafel: ${ADVENT_NACH_DATUM ? "Datumsregel aktiv" : "Teststand – alle 24 freigegeben"}.`,
+  `Weihnachtliche Hausdekoration: ab Türchen ${DEKO_START_TUER}.`,
 ].join(" ");
 
 export function tuerAlsText(t: TuerZeile): string {
@@ -397,6 +444,8 @@ export function tuerenAlsText(): string {
   return [
     `ADVENTSHAUS · ${AUSBAU_TUERCHEN} TÜRCHEN`,
     STATUS_TEXT,
+    "",
+    SOFORT_TEXT,
     "",
     ...TUEREN.map(tuerAlsText),
     "",
@@ -438,7 +487,7 @@ export function ereignisseAlsText(): string {
 }
 
 export function allesAlsText(): string {
-  return [LISTEN_KOPF, "", tuerenAlsText(), "", ereignisseAlsText(), "", "ENDE DER LISTE"].join("\n");
+  return [LISTEN_KOPF, "", SOFORT_TEXT, "", tuerenAlsText(), "", ereignisseAlsText(), "", "ENDE DER LISTE"].join("\n");
 }
 
 /** Für Kopfzeile/Status im Browser. */
