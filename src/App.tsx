@@ -15,6 +15,7 @@ import { FigurenEditor } from "@/components/FigurenEditor";
 import RenovierungStudio from "@/components/RenovierungStudio";
 import RoutinenStudio from "@/components/RoutinenStudio";
 import StartScreen from "@/components/StartScreen";
+import Kopierliste from "@/components/Kopierliste";
 
 /** Hash-Weiche: leerer Aufruf oder "#start" = LCL-Startbildschirm vor dem Haus,
     "#studio" Figuren-Studio, "#studio-frosch" Methan Frog, "#editor" Figuren-Editor,
@@ -32,6 +33,8 @@ function useHash() {
 
 export default function App() {
   const hash = useHash();
+  // Kopierliste: Dokumentation außerhalb der Spielbühne (Türchen, Deko, Zeitabläufe).
+  if (hash === "#liste") return <Kopierliste />;
   // Startbildschirm: kurze Erklärung, Steuerung und Hinweis auf den Prototyp.
   // „#start“ macht ihn jederzeit wieder aufrufbar; die Zurück-Taste führt ebenfalls hierher.
   if (hash === "" || hash === "#" || hash === "#start") return <StartScreen />;
