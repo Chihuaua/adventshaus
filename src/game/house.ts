@@ -15,8 +15,9 @@ import { coughPulse, drawLuni, drawZzz, LUNI_COLORS, SITZ_HUB, SITZ_MUND, smokeC
 import {
   ADVENT_NACH_DATUM, ADVENT_TAGE, ADVENT_WAND, adventFrei, adventHinweis, adventMischung,
   adventOeffnen, adventRahmen, adventSternVerdient, adventTuer, adventTuerBei, adventTueren,
-  ladeAdvent, speichereAdvent, RAHMEN, adventGruss, adventSchmuck, adventSchmuckGlanz, adventsSonntage, adventWand, type AdventStand,
+  ladeAdvent, speichereAdvent, RAHMEN, adventGruss, adventSchmuck, adventSchmuckGlanz, adventsSonntage, type AdventStand,
 } from "./advent";
+import { adventWandWeihnacht } from "./advent-wand";
 import { HundeWelt, type HundId } from "./hunde";
 import { HandyAblauf, HANDY_TASCHE_SICHTBAR } from "./handy";
 import { ABEND_BETT, ABEND_EINSCHLAFEN, ABEND_ZIEL, PROBE_WERTE, abendplan, abendTag, tagessekunde, gueltigeAbendwerte, type Abendplan, type AbendFortschritt } from "./abendzeiten";
@@ -9415,7 +9416,8 @@ export class House {
     this.bgc.restore();
     // Adventshaus: Der gelieferte Kalender hängt im Wohnzimmer an der Wand.
     if (this.welt === "adventshaus" && this.kalenderGeliefert && !this.einzugLeer) {
-      adventWand(this.bgc, this.adventStand.offen, this.adventStand.jahr);
+      // Adventshaus: der Wandkalender trägt denselben Schmuck wie die große Tafel (Tannen, Kugeln).
+      adventWandWeihnacht(this.bgc, this.adventStand.offen, this.adventStand.jahr, adventsSonntage(Date.now()));
     }
     // Adventshaus: Die 24 Deko-Stuecke wachsen mit den Tuerchen in den Hintergrund.
     if (this.welt === "adventshaus" && !this.einzugLeer) drawDeko(this.bgc, this.dekoMaske, this.elapsed);
@@ -15392,7 +15394,8 @@ export class House {
         { fokus: this.adventFokus === i, hover: this.adventHover === i, gesperrt: !frei }, this.adventT, kalenderStil);
     }
     // Weihnachtshaus: der Schmuck außerhalb der Tafel wächst mit den Türchen.
-    if (kalenderStil === "weltraum") this.drawAdventSchmuck(c);
+    // Tannenzweige, Schmuck und Kugeln wachsen mit den Türchen: im Weltall-Stil und im Adventshaus.
+    if (kalenderStil === "weltraum" || this.welt === "adventshaus") this.drawAdventSchmuck(c);
 
     // Geheime Belohnung: alle 24 in der Reihenfolge 1–24 (Konzept 3.1)
     if (this.adventSternT > 0) {
