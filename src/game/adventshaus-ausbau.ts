@@ -31,14 +31,25 @@ export const ADVENTSHAUS_HASH = "#adventshaus";
 /** Zusätzliche Türchen für Vorschau/Abnahme. 0 = echter Stand. */
 export const AUSBAU_VORSCHAU_TUERCHEN = 0;
 
+/**
+ * Teststand: Die Türchen sind noch NICHT an das Datum gebunden – alle 24
+ * lassen sich sofort öffnen, damit sie geprüft werden können. Erst nach der
+ * Fertigstellung auf true setzen; dann gilt wieder tuerchenFrei().
+ */
+export const ADVENT_TUERCHEN_DATUM = false;
+
 /** So viele Türchen hat der Advent. */
 export const AUSBAU_TUERCHEN = 24;
+
+import type { RenoRaumId } from "./renovierung";
 
 export type AusbauArt = "deko" | "gegenstand" | "bewohner" | "ablauf" | "ereignis";
 
 export interface AusbauStufe {
   /** Türchen 1–24, das diese Stufe freischaltet. */
   tuer: number;
+  /** Raum, der mit diesem Türchen renoviert wird (kein Eintrag = keine Renovierung). */
+  reno?: RenoRaumId;
   /** Schaltername für das Haus (siehe hat() in house.ts); fehlt = reine Deko. */
   schalter?: string;
   titel: string;
@@ -53,29 +64,43 @@ export interface AusbauStufe {
  * aus deko.ts (ein Stück pro Türchen), die Schalter verdrahtet house.ts.
  */
 export const AUSBAU_STUFEN: readonly AusbauStufe[] = [
-  { tuer: 1, schalter: "deko", titel: "Türkranz", art: "deko", ort: "Haustür", text: "Der Ausbau beginnt: Von jetzt an bleibt jedes neue Stück im Haus." },
-  { tuer: 2, titel: "Fußmatte", art: "deko", ort: "Flur", text: "Eine Fußmatte liegt vor der Haustür. Odin und Apollo sind vom Kalender entkoppelt und immer da." },
-  { tuer: 3, schalter: "weihnachtsdeko", titel: "Kaffeeküche", art: "gegenstand", ort: "Küche", text: "Senseo, Tassen und der Kranz auf dem Couchtisch sind da." },
-  { tuer: 4, schalter: "abend", titel: "Abendroutine", art: "ablauf", ort: "Schlafzimmer und Bad", text: "Luni geht abends zu Bett und steht morgens wieder auf." },
-  { tuer: 5, schalter: "post", titel: "Postfrosch", art: "ereignis", ort: "Haustür", text: "Der Lieferfrosch klingelt und bringt Pakete ins Haus." },
-  { tuer: 6, schalter: "nikolaus", titel: "Nikolaus", art: "ereignis", ort: "Haustür", text: "Am 6. Dezember klopft der Nikolaus mit Ruprecht." },
-  { tuer: 7, schalter: "kerzen", titel: "Klavierkerzen", art: "gegenstand", ort: "Musikzimmer", text: "Zwei Kerzen am Klavier, Luni schaltet sie um." },
-  { tuer: 8, schalter: "adventskranz", titel: "Adventskranz", art: "deko", ort: "Esstisch", text: "Vier Kerzen, eine pro Adventssonntag." },
-  { tuer: 9, schalter: "xmaskiste", titel: "Weihnachtskiste", art: "gegenstand", ort: "Keller", text: "Die Kiste lässt sich öffnen; darin liegt der Schmuck." },
-  { tuer: 10, schalter: "flauschi", titel: "Teleflauschi", art: "gegenstand", ort: "Wohnzimmer", text: "Flauschi zieht auf dem Regal ein und will gekrault werden." },
-  { tuer: 11, schalter: "kaffee", titel: "Morgenkaffee", art: "ablauf", ort: "Küche", text: "Zwei Tassen am Morgen, danach die Zigarette auf dem Balkon." },
-  { tuer: 12, schalter: "lavalampe", titel: "Lavalampe", art: "gegenstand", ort: "Spieleregal", text: "Die 90er-Lampe wärmt sich auf und wirft Blasen." },
-  { tuer: 13, schalter: "froschblase", titel: "Frosch-Denkblase", art: "ereignis", ort: "Garten", text: "Der Lieferfrosch denkt sichtbar mit, ehe er klingelt." },
-  { tuer: 14, schalter: "wetter", titel: "Wetterstation", art: "gegenstand", ort: "Garten", text: "Schnee, Regen und Frost richten sich nach der echten Lage." },
-  { tuer: 15, schalter: "sternennacht", titel: "Herrnhuter Stern", art: "deko", ort: "Flur", text: "Der Stern hängt in der Flurmitte und leuchtet warm." },
-  { tuer: 16, schalter: "festlich", titel: "Festliche Fassung", art: "deko", ort: "ganzes Haus", text: "Kalender im Weltraum, Schlitten statt UFO, warme Bettdecke." },
-  { tuer: 17, titel: "Bett-Set", art: "deko", ort: "Schlafzimmer", text: "Neue Decke und Kissen in Rot und Creme." },
-  { tuer: 18, titel: "Schwibbogen", art: "deko", ort: "Schlafzimmerfenster", text: "Der Bogen stellt sich ins Fenster und brennt jeden Abend." },
-  { tuer: 19, titel: "Bad-Set", art: "deko", ort: "Badezimmer", text: "Handtücher, Seife und ein kleiner Kranz am Spiegel." },
-  { tuer: 20, titel: "Regal-Lichterkette", art: "deko", ort: "Gaming-Zimmer", text: "Eine Kette umrahmt das Spieleregal." },
-  { tuer: 21, titel: "Klavier-Goldgirlande", art: "deko", ort: "Musikzimmer", text: "Gold am Klavier, passend zu den Kerzen." },
-  { tuer: 22, titel: "Dachrinnen-Lichterkette", art: "deko", ort: "Haus außen", text: "Das ganze Haus bekommt einen lichten Rand." },
-  { tuer: 23, titel: "Holzkrippe", art: "deko", ort: "Wohnzimmerecke", text: "Die Krippe steht in der Ecke, das Kind leuchtet." },
+  { tuer: 1, titel: "Gaming-Zimmer renovieren", art: "ablauf", ort: "Gaming-Zimmer", reno: "gaming",
+    text: "Das Gaming-Zimmer wird renoviert – die Bahn für Bahn, sobald der Kalender zugeklappt ist." },
+  { tuer: 2, schalter: "gol", titel: "Spiel des Lebens", art: "gegenstand", ort: "Spieleregal",
+    text: "Das Spiel des Lebens steht im Regal und kann gespielt werden." },
+  { tuer: 3, titel: "Musikzimmer renovieren", art: "ablauf", ort: "Musikzimmer", reno: "musik",
+    text: "Das Musikzimmer wird renoviert." },
+  { tuer: 4, schalter: "mikrofon", titel: "Mikrofongesang", art: "gegenstand", ort: "Musikzimmer",
+    text: "Luni singt ins Mikrofon." },
+  { tuer: 5, titel: "Schlafzimmer renovieren", art: "ablauf", ort: "Schlafzimmer", reno: "schlafzimmer",
+    text: "Das Schlafzimmer wird renoviert." },
+  { tuer: 6, schalter: "flauschi", titel: "Teleflauschi", art: "gegenstand", ort: "Wohnzimmer",
+    text: "Der Nikolaus bringt das Teleflauschi-Spiel und es wird freigeschaltet." },
+  { tuer: 7, titel: "Schlafzimmer: zweiter Durchgang", art: "ablauf", ort: "Schlafzimmer", reno: "schlafzimmer",
+    text: "Das Schlafzimmer bekommt seinen zweiten Renovierungsdurchgang." },
+  { tuer: 8, schalter: "klavier", titel: "Klavier spielen", art: "gegenstand", ort: "Musikzimmer",
+    text: "Luni spielt Klavier." },
+  { tuer: 9, titel: "Bad renovieren", art: "ablauf", ort: "Badezimmer", reno: "badezimmer",
+    text: "Das Badezimmer wird renoviert." },
+  { tuer: 10, titel: "Wohnzimmer renovieren", art: "ablauf", ort: "Wohnzimmer", reno: "wohnzimmer",
+    text: "Wohnzimmer und Flur werden renoviert." },
+  { tuer: 11, schalter: "tv", titel: "TV-Programme", art: "gegenstand", ort: "Wohnzimmer",
+    text: "Die Fernsehprogramme sind freigeschaltet." },
+  { tuer: 12, titel: "Küche renovieren", art: "ablauf", ort: "Küche", reno: "kueche",
+    text: "Die Küche wird renoviert." },
+  { tuer: 13, titel: "Keller renovieren", art: "ablauf", ort: "Keller", reno: "keller",
+    text: "Der Keller wird renoviert." },
+  { tuer: 14, schalter: "platten", titel: "Plattenspieler", art: "gegenstand", ort: "Musikzimmer",
+    text: "Der Plattenspieler läuft." },
+  { tuer: 15, schalter: "wetter", titel: "Wetterstation", art: "gegenstand", ort: "Garten", text: "Schnee, Regen und Frost richten sich nach der echten Lage." },
+  { tuer: 16, titel: "Herrnhuter Stern", art: "deko", ort: "Flur", text: "Der Stern hängt in der Flurmitte und leuchtet warm." },
+  { tuer: 17, schalter: "weihnachtsdeko", titel: "Kaffeeküche", art: "gegenstand", ort: "Küche", text: "Senseo, Tassen und der Kranz auf dem Couchtisch sind da." },
+  { tuer: 18, schalter: "kerzen", titel: "Klavierkerzen", art: "gegenstand", ort: "Musikzimmer", text: "Zwei Kerzen am Klavier, Luni schaltet sie um." },
+  { tuer: 19, schalter: "adventskranz", titel: "Adventskranz", art: "deko", ort: "Esstisch", text: "Vier Kerzen, eine pro Adventssonntag." },
+  { tuer: 20, schalter: "xmaskiste", titel: "Weihnachtskiste", art: "gegenstand", ort: "Keller", text: "Die Kiste lässt sich öffnen; darin liegt der Schmuck." },
+  { tuer: 21, schalter: "kaffee", titel: "Morgenkaffee", art: "ablauf", ort: "Küche", text: "Zwei Tassen am Morgen, danach die Zigarette auf dem Balkon." },
+  { tuer: 22, schalter: "lavalampe", titel: "Lavalampe", art: "gegenstand", ort: "Spieleregal", text: "Die 90er-Lampe wärmt sich auf und wirft Blasen." },
+  { tuer: 23, schalter: "festlich", titel: "Festliche Fassung", art: "deko", ort: "ganzes Haus", text: "Kalender im Weltraum, Schlitten statt UFO, warme Bettdecke." },
   { tuer: 24, schalter: "baum", titel: "Weihnachtsbaum", art: "ereignis", ort: "Wohnzimmer", text: "Das Finale: Der Baum steht und das Haus ist fertig ausgebaut." },
 ] as const;
 

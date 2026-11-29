@@ -287,7 +287,8 @@ test("Morgenroutine: offene Schleusentür wird nicht noch einmal geöffnet; nach
     assert.equal(draussen(h).length, 0, `${name}: beide Hunde sind wieder im Haus`);
     assert.ok(h.gardenWant < .5 && h.gardenDoor < .5, `${name}: Gartentür ist zu`);
     assert.ok(h.cellarDoorWant < .5, `${name}: Schleusentür ist zu`);
-    assert.equal(h.lf, 1, `${name}: danach ist sie oben in der Küche`);
+    // Danach steht sie nicht mehr in der Schleuse (sie holt höchstens ihren vorherigen Wunsch nach).
+    assert.ok(!(h.lf === 0 && h.lx > 540), `${name}: sie steht nicht mehr in der Schleuse`);
     if (hunde) assert.ok(rufen, `${name}: sie ruft die Hunde herein`);
     if (garten) assert.ok(gartenZu, `${name}: sie schließt die Gartentür`);
   }
@@ -298,6 +299,59 @@ test("Klick auf die Senseo (nur eine Tasse): kein Hunde-Zuruf, keine neuen Schri
   const h = haus("normal"); h.pack = 4;
   h.command("kaffee");
   assert.ok(!h.kAblauf.schritte.some((s) => ["hundeRufen", "gartentuerZu", "tuerFuerHunde", "schleuseMerken"].includes(s.was)));
+});
+
+test("Hunde am Kaffeeautomaten: erst bei Vibration bellen, nie deckungsgleich, hin/her mit Blick auf Maschine, keine geschlossenen Türen durchlaufen", () => {
+  speicher.clear();
+  const h = haus("adventshaus");
+  // Odin startet im Raucherraum hinter geschlossener Schleusentür, Apollo im Wohnzimmer
+  const odin = h.hunde.get("odin"), apollo = h.hunde.get("apollo");
+  odin.floor = 0; odin.x = 740; odin.schritte = [];
+  h.cellarDoorV = 0; h.cellarDoorWant = 0; h.gardenDoor = 0; h.gardenWant = 0;
+  h.command("stein_ezkaffee");
+
+  let waehrendHeizenAktiv = false;
+  let waehrendVibAktiv = false;
+  let minAbstandVorOrt = 999;
+  let blickFalsch = 0;
+  let geschlosseneTuerDurchlaufen = false;
+  const wechsel = { odin: [], apollo: [] };
+  let prevX = { odin: odin.x, apollo: apollo.x };
+  let prevF = { odin: odin.floor, apollo: apollo.floor };
+
+  for (let i = 0; i < 25000 && h.kAblauf; i++) {
+    h.update(0.05);
+    if (h.automat.phase === "heizen" && (odin.automatZiel || apollo.automatZiel)) waehrendHeizenAktiv = true;
+    if ((h.automat.phase === "kaffee" || h.automat.phase === "milch") && odin.automatZiel && apollo.automatZiel) {
+      waehrendVibAktiv = true;
+      if (odin.automatPhase === "vorOrt" && apollo.automatPhase === "vorOrt") {
+        minAbstandVorOrt = Math.min(minAbstandVorOrt, Math.abs(odin.x - apollo.x));
+      }
+      for (const d of [odin, apollo]) {
+        if (d.automatPhase === "vorOrt") {
+          if (d.face !== (673 >= d.x ? 1 : -1)) blickFalsch++;
+          const zustand = d.schritte.length ? "lauf" : d.pose;
+          if (wechsel[d.id].at(-1) !== zustand) wechsel[d.id].push(zustand);
+        }
+      }
+    }
+    for (const d of [odin, apollo]) {
+      if (d.floor === 0 && prevF[d.id] === 0) {
+        if ((prevX[d.id] < 590) !== (d.x < 590) && h.cellarDoorV < 0.75) geschlosseneTuerDurchlaufen = true;
+        if ((prevX[d.id] < 830) !== (d.x < 830) && h.gardenDoor < 0.75) geschlosseneTuerDurchlaufen = true;
+      }
+      if (prevF[d.id] === 0 && d.floor === 1 && h.doorOpen < 0.75) geschlosseneTuerDurchlaufen = true;
+      prevX[d.id] = d.x; prevF[d.id] = d.floor;
+    }
+  }
+
+  assert.equal(waehrendHeizenAktiv, false, "Während des Aufheizens bellen/rennen die Hunde noch nicht");
+  assert.equal(waehrendVibAktiv, true, "Sobald der Automat vibriert, rennen beide bellend hin");
+  assert.ok(minAbstandVorOrt >= 34, `Nie deckungsgleich vor dem Automaten (Abstand ${minAbstandVorOrt})`);
+  assert.equal(blickFalsch, 0, "Beide halten den Automaten durchgehend im Blick");
+  assert.ok(wechsel.odin.filter((x) => x === "bark").length >= 2 && wechsel.odin.includes("lauf"), "Odin bellt an, läuft aufgeregt hin/her und bellt wieder an");
+  assert.ok(wechsel.apollo.filter((x) => x === "bark").length >= 2 && wechsel.apollo.includes("lauf"), "Apollo bellt an, läuft aufgeregt hin/her und bellt wieder an");
+  assert.equal(geschlosseneTuerDurchlaufen, false, "Kein Hund läuft durch eine geschlossene Tür");
 });
 
 console.log(`\n${n} Kaffee-Tests bestanden.`);

@@ -1,4 +1,5 @@
 type Wave = "sine" | "square" | "triangle" | "sawtooth";
+export type WerkzeugArt = "hammer" | "saege" | "kettensaege" | "schweiss" | "akku" | "pressluft" | "schrauber" | "hochdruck" | "pinsel" | "massband" | "bohrer" | "kleber" | "plane";
 
 interface ToneOpts {
   f: number;
@@ -233,6 +234,53 @@ export class Sfx {
     this.noise(0.16, 0.12, 260, 0.9);
   }
 
+  /** Einzug: neun unterschiedliche Werkzeuge; alles synthetisch und ohne externe Dateien. */
+  werkzeug(art: WerkzeugArt) {
+    if (art === "hammer") {
+      this.tone({ f: 340, f2: 85, dur: .16, type: "sine", gain: .20, attack: .002 });
+      this.noise(.12, .20, 1100, 1.3); this.tone({ f: 920, f2: 520, dur: .075, type: "triangle", gain: .065, delay: .015 });
+    } else if (art === "saege") {
+      this.noise(.34, .13, 1800, 2.4); this.noise(.25, .10, 3200, 2.1, .12);
+      this.tone({ f: 370, f2: 230, dur: .31, type: "sawtooth", gain: .045, attack: .025 });
+    } else if (art === "kettensaege") {
+      this.tone({ f: 72, f2: 125, dur: .24, type: "sawtooth", gain: .07, attack: .02 });
+      this.noise(.18, .09, 1400, 1.8); this.noise(.12, .065, 2600, 2.2, .14);
+    } else if (art === "schweiss") {
+      this.noise(.13, .07, 3900, 1.5); this.tone({ f: 1400, f2: 900, dur: .07, type: "triangle", gain: .04, delay: .04 });
+      this.noise(.08, .065, 5200, 1.8, .12);
+    } else if (art === "akku" || art === "bohrer") {
+      this.tone({ f: art === "akku" ? 190 : 260, f2: 420, dur: .22, type: "sawtooth", gain: .07, attack: .02 });
+      this.noise(.17, .12, 2600, 1.6); this.tone({ f: 740, f2: 280, dur: .08, type: "triangle", gain: .075, delay: .15 });
+    } else if (art === "pressluft") {
+      for (let i = 0; i < 5; i++) {
+        this.tone({ f: 83, f2: 39, dur: .08, type: "sine", gain: .17, delay: i * .06, attack: .002 });
+        this.noise(.065, .12, 410, .8, i * .06);
+      }
+      this.noise(.13, .055, 3800, .7, .32);
+    } else if (art === "hochdruck") {
+      // Druckluft-Schlagschrauber wie im Pitstop: schnelles Rattern, dann Druckablass.
+      this.noise(.11, .10, 1700, .6); this.tone({ f: 440, f2: 1600, dur: .18, type: "sawtooth", gain: .075, attack: .006 });
+      for (let i = 0; i < 7; i++) {
+        this.noise(.055, .10, 3500, 2.1, i * .045);
+        this.tone({ f: 1600 + i * 95, f2: 420, dur: .055, type: "square", gain: .055, delay: i * .045, attack: .002 });
+      }
+      this.noise(.20, .11, 6500, .6, .32);
+      this.tone({ f: 500, f2: 110, dur: .18, type: "triangle", gain: .075, delay: .32 });
+    } else if (art === "schrauber") {
+      this.tone({ f: 620, f2: 440, dur: .08, type: "triangle", gain: .07 });
+      this.noise(.08, .065, 2200, 1.5, .04);
+    } else if (art === "pinsel") {
+      this.noise(.25, .055, 2100, .6); this.noise(.18, .04, 1350, .7, .12);
+    } else if (art === "massband") {
+      this.tone({ f: 920, f2: 310, dur: .12, type: "triangle", gain: .065 });
+      this.tone({ f: 290, f2: 120, dur: .09, type: "triangle", gain: .065, delay: .12 });
+    } else if (art === "kleber") {
+      this.noise(.17, .07, 700, 1.1); this.tone({ f: 120, f2: 320, dur: .14, type: "sine", gain: .06, delay: .05 });
+    } else if (art === "plane") {
+      this.noise(.62, .08, 750, .6); this.tone({ f: 95, f2: 65, dur: .4, type: "triangle", gain: .045, attack: .08 });
+    }
+  }
+
   /** Sanftes, freundliches Hundebellen (Odin heller, Apollo etwas tiefer). */
   wuff(tief = false) {
     const f0 = tief ? 175 : 245;
@@ -291,9 +339,12 @@ export class Sfx {
     this.noise(0.07, 0.09, 320, 1, 0.58);
   }
 
-  private motorKnoten: { osc: OscillatorNode; osc2: OscillatorNode; g: GainNode } | null = null;
+  private motorKnoten: {
+    osc: OscillatorNode; osc2: OscillatorNode; rauschen: AudioBufferSourceNode;
+    g: GainNode; lfo: OscillatorNode;
+  } | null = null;
 
-  /** Motor des Postwagens als leises, tiefes Brummen (an/aus). */
+  /** Motor des Postwagens als tiefes Dröhnen (an/aus): zwei Oszillatoren plus Rumpeln. */
   motor(an: boolean) {
     const ctx = this.ctx;
     const master = this.master;
@@ -310,20 +361,47 @@ export class Sfx {
       osc2.frequency.value = 92.5;
       filter.type = "lowpass";
       filter.frequency.value = 260;
+      // Dröhn-Rumpeln: gefiltertes Rauschen unter den Oszillatoren.
+      const puffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const daten = puffer.getChannelData(0);
+      for (let i = 0; i < daten.length; i++) daten[i] = Math.random() * 2 - 1;
+      const rauschen = ctx.createBufferSource();
+      rauschen.buffer = puffer;
+      rauschen.loop = true;
+      const rumpel = ctx.createBiquadFilter();
+      rumpel.type = "lowpass";
+      rumpel.frequency.value = 130;
+      const rumpelG = ctx.createGain();
+      rumpelG.gain.value = 0.22;
+      // Leichtes Schwanken, damit das Dröhnen lebendig klingt.
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      lfo.type = "sine";
+      lfo.frequency.value = 6.5;
+      lfoG.gain.value = 1.4;
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
       g.gain.setValueAtTime(0.0001, jetzt);
-      g.gain.exponentialRampToValueAtTime(0.05, jetzt + 0.4);
+      g.gain.exponentialRampToValueAtTime(0.06, jetzt + 0.5);
       osc.connect(filter);
       osc2.connect(filter);
+      rauschen.connect(rumpel);
+      rumpel.connect(rumpelG);
+      rumpelG.connect(g);
       filter.connect(g);
       g.connect(master);
       osc.start(jetzt);
       osc2.start(jetzt);
-      this.motorKnoten = { osc, osc2, g };
+      rauschen.start(jetzt);
+      lfo.start(jetzt);
+      this.motorKnoten = { osc, osc2, rauschen, g, lfo };
     } else if (!an && this.motorKnoten) {
-      const { osc, osc2, g } = this.motorKnoten;
+      const { osc, osc2, rauschen, g, lfo } = this.motorKnoten;
       g.gain.setTargetAtTime(0.0001, jetzt, 0.15);
       osc.stop(jetzt + 0.8);
       osc2.stop(jetzt + 0.8);
+      rauschen.stop(jetzt + 0.8);
+      lfo.stop(jetzt + 0.8);
       this.motorKnoten = null;
     }
   }

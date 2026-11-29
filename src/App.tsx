@@ -14,10 +14,12 @@ import { ausbauVorschauAusHash, istAdventshausHash } from "@/game/adventshaus-au
 import { FigurenEditor } from "@/components/FigurenEditor";
 import RenovierungStudio from "@/components/RenovierungStudio";
 import RoutinenStudio from "@/components/RoutinenStudio";
+import StartScreen from "@/components/StartScreen";
 
-/** Hash-Weiche: "#studio" Figuren-Studio, "#studio-frosch" Methan Frog, "#editor" Figuren-Editor,
+/** Hash-Weiche: leerer Aufruf oder "#start" = LCL-Startbildschirm vor dem Haus,
+    "#studio" Figuren-Studio, "#studio-frosch" Methan Frog, "#editor" Figuren-Editor,
     "#studio-odin"/"#studio-apollo" Hunde-Studios,
-    "#traumhaus" das normale Haus ohne Weihnachtsdeko, "#gruselhaus" Gruselhaus, sonst das normale Haus. */
+    "#traumhaus" das normale Haus ohne Weihnachtsdeko, "#gruselhaus" Gruselhaus, sonst das Adventshaus. */
 function useHash() {
   const [hash, setHash] = useState(() => (typeof window === "undefined" ? "" : window.location.hash));
   useEffect(() => {
@@ -30,6 +32,9 @@ function useHash() {
 
 export default function App() {
   const hash = useHash();
+  // Startbildschirm: kurze Erklärung, Steuerung und Hinweis auf den Prototyp.
+  // „#start“ macht ihn jederzeit wieder aufrufbar; die Zurück-Taste führt ebenfalls hierher.
+  if (hash === "" || hash === "#" || hash === "#start") return <StartScreen />;
   // Vorschläge für den Tapetenwechsel im Musikzimmer (reine Vorschau, kein Teil des Spiels).
   if (hash === "#studio-renovierung") return <RenovierungStudio />;
   if (hash === "#studio-schwebetransporter") return <FigurenAtelier key="schwebetransporter" id="briefkurier" fahrzeug />;

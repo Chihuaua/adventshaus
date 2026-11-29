@@ -36,7 +36,7 @@ export type TvSteinArt = `tv_${TVSendungId}`;
 
 export type SteinArt =
   | "wach" | "traum" | "horror" | "weihnacht" | "advent"
-  | "bote" | "kranz" | "nikolaus" | "bett" | "ezbett" | "aufsteh" | "ezaufsteh" | "kaffee" | "ezkaffee"
+  | "bote" | "kranz" | "nikolaus" | "tag1" | "start" | "bett" | "ezbett" | "aufsteh" | "ezaufsteh" | "kaffee" | "ezkaffee"
   | "morgenroutine" | "zaehne" | "pfannengericht" | "topfgericht" | "fertigpizza"
   | TvSteinArt
   | RaumSteinArt;
@@ -126,6 +126,12 @@ export const KIES_PLAETZE: readonly { x: number; y: number; hit: Rect4 }[] = [
 export const KRANZ_STEIN = KIES_PLAETZE[0];
 export const STEIN_D = KIES_PLAETZE[1];
 export const NIKOLAUS_STEIN = KIES_PLAETZE[2];
+/** Einzug / Tag 1: freier Platz rechts unten im Erdreich, getrennt von den Koch- und TV-Steinen. */
+export const TAG1_STEIN = { x: 318, y: 550, hit: [304, 536, 28, 28] as Rect4 };
+/** Derselbe sichtbare Stein; beide Namen bleiben als Kennung nutzbar. */
+export const EINZUG_STEIN = TAG1_STEIN;
+/** Startbildschirm-Knopf: direkt rechts neben dem Einzug-Stein im Erdreich, zu den anderen Knöpfen. */
+export const START_STEIN = { x: 354, y: 550, hit: [340, 536, 28, 28] as Rect4 };
 
 /** Feste Zuordnung der 9 Kiesplätze zu allen Räumen des Hauses. */
 export const RAUM_STEINE: readonly { art: RaumSteinArt; raum: RenoRaumId; label: string; platz: number }[] = [
@@ -160,6 +166,8 @@ export const STEIN_NAMEN: Record<SteinArt, string> = {
   bote: "Post",
   kranz: "Kranz",
   nikolaus: "Nikolaus",
+  tag1: "Einzug · Tag 1",
+  start: "Startbildschirm",
   bett: "Bett",
   ezbett: "EZ-Bett",
   aufsteh: "Aufsteh",
@@ -203,7 +211,7 @@ export interface SteinSlot {
   hit: Rect4;
   label: string;
   /** Rufsteine lösen statt eines Weltwechsels eine Aktion oder Raum-Renovierung aus. */
-  aktion?: "post" | "kranz" | "nikolaus" | "abend" | "abendEZ" | "aufsteh" | "aufstehEZ" | "kaffee" | "kaffeeEZ" | "morgen" | "zaehne" | "kochPfanne" | "kochTopf" | "kochPizza" | TvSteinArt | RaumSteinArt;
+  aktion?: "post" | "kranz" | "nikolaus" | "tag1" | "einzug" | "start" | "abend" | "abendEZ" | "aufsteh" | "aufstehEZ" | "kaffee" | "kaffeeEZ" | "morgen" | "zaehne" | "kochPfanne" | "kochTopf" | "kochPizza" | TvSteinArt | RaumSteinArt;
   /** Zugehöriger Raum für die Renovierungssteine im linken Kiesteil. */
   raum?: RenoRaumId;
   /** Zugehörige TV-Sendung für die TV-Kontrollsteine. */
@@ -265,7 +273,14 @@ export function steinSlots(welt: WeltId): SteinSlot[] {
     ...KIES_PLAETZE[r.platz], art: r.art, ziel: welt, label: r.label,
     aktion: r.art, raum: r.raum, kies: true,
   }));
-  return [...wechsel, ...advent, ...ereignisse, ...routine, ...tvSteine, ...raeume];
+  const tag1: SteinSlot[] = welt === "adventshaus"
+    ? [{ ...TAG1_STEIN, art: "tag1", ziel: welt, label: STEIN_NAMEN.tag1, aktion: "tag1" }]
+    : [];
+  // Startbildschirm-Knopf: in jedem Haus, direkt rechts neben dem Einzug-Stein.
+  const start: SteinSlot[] = [
+    { ...START_STEIN, art: "start", ziel: welt, label: STEIN_NAMEN.start, aktion: "start" },
+  ];
+  return [...wechsel, ...advent, ...ereignisse, ...routine, ...tvSteine, ...raeume, ...tag1, ...start];
 }
 
 export function steinAn(slots: SteinSlot[], x: number, y: number): SteinSlot | null {
@@ -291,6 +306,8 @@ const FARBEN: Record<SteinArt, { main: string; edge: string; glow: string }> = {
   horror: { main: "#2b1a26", edge: "#ff6a3c", glow: "rgba(255,98,52,.26)" },
   weihnacht: { main: "#7a242c", edge: "#f5d36c", glow: "rgba(255,210,110,.26)" },
   kranz: { main: "#24402f", edge: "#f4d489", glow: "rgba(244,212,137,.26)" },
+  tag1: { main: "#7042aa", edge: "#f2caff", glow: "rgba(196,126,255,.48)" },
+  start: { main: "#6a4a1a", edge: "#ffb648", glow: "rgba(255,182,72,.3)" },
   advent: { main: "#2f5a3d", edge: "#ffd98a", glow: "rgba(255,217,138,.28)" },
   bote: { main: "#2c5674", edge: "#9fe0a8", glow: "rgba(150,230,170,.22)" },
   nikolaus: { main: "#805046", edge: "#f3d59a", glow: "rgba(244,202,125,.28)" },
@@ -650,8 +667,28 @@ function drawTvStein(c: C, kind: TvSteinArt, t: number, px: number, py: number) 
   c.restore();
 }
 
+/** Einzug: ein eigener violetter Stein, mit großer 1 und Haus-Symbol. */
+export function drawEinzugStein(c: C, t = 0, x = TAG1_STEIN.x, y = TAG1_STEIN.y) {
+  const { main, edge, glow } = FARBEN.tag1;
+  c.save();
+  const g = c.createRadialGradient(x, y, 2, x, y, 21);
+  g.addColorStop(0, glow); g.addColorStop(1, "rgba(196,126,255,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, 21, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "rgba(10,12,16,.42)"; c.beginPath(); c.ellipse(x, y + 12, 13, 3, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = main; c.beginPath(); c.roundRect(x - 12.5, y - 12.5, 25, 25, 6); c.fill();
+  c.fillStyle = "rgba(255,255,255,.13)"; c.beginPath(); c.roundRect(x - 10, y - 11, 20, 5.2, 2.5); c.fill();
+  c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha = .92 + Math.sin(t * 1.7) * .08;
+  c.beginPath(); c.roundRect(x - 12.5, y - 12.5, 25, 25, 6); c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = "#fff2ff";
+  c.beginPath(); c.moveTo(x - 3, y - 6); c.lineTo(x, y - 9); c.lineTo(x + 2, y - 9); c.lineTo(x + 2, y + 2); c.lineTo(x + 4, y + 2); c.lineTo(x + 4, y + 4); c.lineTo(x - 3, y + 4); c.lineTo(x - 3, y + 2); c.lineTo(x - 1, y + 2); c.lineTo(x - 1, y - 5); c.lineTo(x - 3, y - 4); c.closePath(); c.fill();
+  c.strokeStyle = "#ffd98a"; c.lineWidth = 1.2; c.lineCap = "round"; c.lineJoin = "round";
+  c.beginPath(); c.moveTo(x - 8, y - 1); c.lineTo(x - 4, y - 5); c.lineTo(x - 1, y - 2); c.moveTo(x - 7, y - 1); c.lineTo(x - 7, y + 5); c.lineTo(x - 1, y + 5); c.stroke();
+  c.restore();
+}
+
 /** Halb eingegrabener Stein; Symbol und Farbe zeigen eindeutig, wohin er führt. */
 export function drawStein(c: C, kind: SteinArt, t = 0, px: number = STEIN.x, py: number = STEIN.y) {
+  if (kind === "tag1") { drawEinzugStein(c, t, px, py); return; }
   if (RAUM_STEIN_SET.has(kind)) {
     drawSteinKern(c, kind, t, px, py);
     return;
@@ -983,6 +1020,21 @@ function drawSteinKern(c: C, kind: SteinArt, t = 0, px: number = STEIN.x, py: nu
     c.moveTo(x - 11, y + 3.6);
     c.lineTo(x + 11, y + 3.6);
     c.stroke();
+  } else if (kind === "start") {
+    // Startbildschirm: kleiner Monitor mit Dreieck (Haus betreten).
+    c.fillStyle = "#eef7f2";
+    c.beginPath(); c.roundRect(x - 10, y - 15, 20, 14, 2.5); c.fill();
+    c.fillStyle = "#12333d";
+    c.beginPath(); c.roundRect(x - 8, y - 13, 16, 10, 1.5); c.fill();
+    c.fillStyle = "#ffb648";
+    c.beginPath();
+    c.moveTo(x - 2.5, y - 11);
+    c.lineTo(x + 4.5, y - 8);
+    c.lineTo(x - 2.5, y - 5);
+    c.closePath(); c.fill();
+    c.fillStyle = "#eef7f2";
+    c.fillRect(x - 2, y - 1, 4, 2.2);
+    c.fillRect(x - 5, y + 1.2, 10, 1.6);
   } else {
     // Totenkopf mit Glutaugen
     c.fillStyle = "#e8e0cc";

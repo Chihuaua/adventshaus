@@ -21,6 +21,17 @@ export const ZAHN_STAND = { schrank: 17, becken: 4 } as const;
 /** Die Tube liegt im Spiegelschrank vorn rechts, in Reichweite der vorderen Hand. */
 const TUBE_X = 24;
 const AM_BECKEN: readonly Zahnschritt[] = ["zPutzen", "zGurgeln", "zSpucken", "zHahnAuf", "zWaschen", "zHahnZu", "zHandWasser", "zMundSpucken"];
+/** Helles Violett für die Kontaktlinsen, die Iris und die passenden Deckel. */
+export const LINSEN_VIOLETT = "#b98af0";
+
+/** Kleine Seitenkorrektur am Schrank: jede Hand erreicht ihr Fach ohne den Arm zu strecken. */
+export function zahnStandX(ph: Zahnschritt, x: number): number {
+  if (AM_BECKEN.includes(ph)) return x + ZAHN_STAND.becken;
+  if (ph === "zNehmen" || ph === "zZurueck") return x + 10;
+  if (ph === "zTube" || ph === "zPaste" || ph === "zTubeZurueck") return x + 21;
+  if (ph === "zMundNehmen" || ph === "zMundSpuelen" || ph === "zMundZurueck") return x + 24;
+  return x + ZAHN_STAND.schrank;
+}
 
 /** Morgens: Bürste, Wasser aus der Hand, dann das mintfarbene Mundwasser – in dieser Reihenfolge. */
 export const ZAHN_MORGEN: readonly string[] = [
@@ -44,10 +55,10 @@ type PutzArt = "quer" | "kreise" | "hinten" | "spucken";
 /** Art, Sekunden, Tempo (Bürstenstriche je Sekunde) */
 type Putzschritt = readonly [PutzArt, number, number];
 const PUTZ_LANG: readonly Putzschritt[] = [
-  ["quer", 8, 2.4], ["kreise", 6, 1.2], ["quer", 5, 1.6], ["hinten", 7, 2.2], ["spucken", 4.5, 0],
-  ["kreise", 5, 1.5], ["quer", 7, 2.9], ["hinten", 6, 1.8], ["quer", 5, 2.2], ["spucken", 4.5, 0],
+  ["quer", 8, 2.4], ["kreise", 6, 1.2], ["quer", 5, 1.6], ["hinten", 7, 2.2], ["spucken", 6.5, 0],
+  ["kreise", 5, 1.5], ["quer", 7, 2.9], ["hinten", 6, 1.8], ["quer", 5, 2.2], ["spucken", 6.5, 0],
 ];
-const PUTZ_KURZ: readonly Putzschritt[] = [["quer", 2.2, 2.5], ["kreise", 1.7, 1.3], ["spucken", 1.6, 0], ["quer", 1.6, 2.8]];
+const PUTZ_KURZ: readonly Putzschritt[] = [["quer", 1.8, 2.5], ["kreise", 1.4, 1.3], ["spucken", 2.7, 0], ["quer", 1.4, 2.8]];
 /** Bürstenkopf gegenüber der Hand, wenn die Bürste nach links in den Mund zeigt (Winkel PUTZ_WINKEL). */
 const PUTZ_WINKEL = -3.24;
 
@@ -91,7 +102,7 @@ function putzVersatz(art: PutzArt, zeit: number, f: number): Pt {
 
 export function zahnbild(ph: Zahnschritt, t: number, x: number, f: number, dauer: number = ZAHN_TAKTE[ph], drehung = 0) {
   const p = Math.min(1, t / dauer);
-  const st = x + (AM_BECKEN.includes(ph) ? ZAHN_STAND.becken : ZAHN_STAND.schrank);
+  const st = zahnStandX(ph, x);
   // Ruhestellung beider Hände, je auf ihrer eigenen Körperseite, mit fast gestrecktem Arm.
   const ruheNah: Pt = [st + 6.2, f - 20.5], ruheFern: Pt = [st - 6.2, f - 20.5];
   // Am Becken hält die vordere Hand die Bürste locker an der Seite.
@@ -106,7 +117,7 @@ export function zahnbild(ph: Zahnschritt, t: number, x: number, f: number, dauer
   const knauf: Pt = [x + 13, f - 40], strahl: Pt = [x + 17.6, f - 37.2];
   // Das mintfarbene Mundwasser steht im Spiegelschrank rechts neben der Tube.
   const flasche: Pt = [x + 26.5, f - 52.2];
-  let flascheHand = false, handWasser = 0, nicken = 0;
+  let flascheHand = false, handWasser = 0, nicken = 0, zwRuecken = false, spuelt = false;
   // r = Hand mit der Bürste, l = die andere Hand; buersteNah: Bürste im vorderen Arm (sonst im hinteren).
   let r: Pt = halten, l: Pt = ruheFern, buersteNah = true, winkel = -.35, neigung = 0, tubeWinkel = 1.45;
   let fluss = 0, schaum = 0, belag = 0, tropfen: number | null = null, strich = 0, spuckt = 0, putzt = false;
@@ -152,25 +163,45 @@ export function zahnbild(ph: Zahnschritt, t: number, x: number, f: number, dauer
         const uebergang = Math.min(.45, s.len * .3), k = glatt(s.tau / uebergang);
         if (k < 1) v = mische(putzVersatz(s.vorige[0], s.vorigeLen, s.vorige[2]), v, k);
       }
-      // Zwischendurch ausspucken: Bürste neben dem Gesicht, über das Becken beugen, danach weiterputzen.
-      let aus = 0;
-      if (s.art === "spucken") {
-        aus = glatt(s.tau / (s.len * .25)) * (1 - glatt((s.tau - s.len * .75) / (s.len * .25)));
-        neigung = aus;
-        if (s.tau >= s.len * .42 && s.tau <= s.len * .68) tropfen = (s.tau - s.len * .42) / (s.len * .26);
-        tropfenVon = [st + 2.5, f - 41.5]; tropfenNach = [x + 15, f - 36.6];
-      }
       const kopf = dreh([7.2, -2.1], PUTZ_WINKEL);
       const amZahn: Pt = [mund[0] - kopf[0] + v[0], mund[1] - kopf[1] + v[1]];
       // Ansetzen über die Seite, damit der Ellbogen außen bleibt.
       const seite: Pt = [st + 13.5, f - 31];
-      const ziel = mische(amZahn, [st + 9.5, f - 40.5], aus);
-      r = amMund < .5 ? weg(halten, seite, amMund * 2) : weg(seite, ziel, (amMund - .5) * 2);
-      const wMund = PUTZ_WINKEL + .04 * Math.sin(t * 2.3) * (1 - aus);
-      winkel = zahl(1.45, zahl(wMund, -1.9, aus), amMund);
+      let aus = 0;
+      if (s.art === "spucken") {
+        // Zwischendurch dreht sie sich zum Wasserhahn, dreht auf, schöpft Wasser,
+        // spült sich den Mund aus, beugt sich vor, spuckt aus und dreht wieder zu.
+        const q = s.len > 0 ? s.tau / s.len : 0;
+        zwRuecken = q >= 0.06 && q <= 0.94;
+        const hahnPkt: Pt = [knauf[0] - 1.2, knauf[1] + 0.6];
+        const wasserPkt: Pt = [strahl[0] + 1.4, f - 37.8];
+        const spuelMund: Pt = [st + 5.2, f - 43.2];
+        const beckenHalt: Pt = [st + 9.5, f - 40.5];
+        const ziel: Pt = q < 0.16 ? weg(amZahn, hahnPkt, q / 0.16)
+          : q < 0.30 ? weg(hahnPkt, wasserPkt, (q - 0.16) / 0.14)
+          : q < 0.45 ? weg(wasserPkt, spuelMund, (q - 0.30) / 0.15)
+          : q < 0.76 ? weg(spuelMund, beckenHalt, Math.min(1, (q - 0.45) / 0.10))
+          : q < 0.90 ? (q < 0.83 ? weg(beckenHalt, hahnPkt, (q - 0.76) / 0.07) : hahnPkt)
+          : weg(hahnPkt, amZahn, (q - 0.90) / 0.10);
+        r = amMund < .5 ? weg(halten, seite, amMund * 2) : weg(seite, ziel, (amMund - .5) * 2);
+        fluss = glatt((q - 0.11) / 0.07) * (1 - glatt((q - 0.81) / 0.07));
+        handWasser = glatt((q - 0.22) / 0.08) * (1 - glatt((q - 0.43) / 0.06));
+        nicken = -0.35 * glatt((q - 0.34) / 0.06) * (1 - glatt((q - 0.45) / 0.05));
+        spuelt = q >= 0.34 && q <= 0.46;
+        aus = glatt((q - 0.45) / 0.07) * (1 - glatt((q - 0.74) / 0.07));
+        neigung = aus;
+        if (q >= 0.50 && q <= 0.74) tropfen = (q - 0.50) / 0.24;
+        tropfenVon = [st + 2.8, f - 41.5]; tropfenNach = [x + 16, f - 36.6];
+        const wMund = PUTZ_WINKEL;
+        winkel = zahl(1.45, zahl(wMund, -0.55, glatt(q / 0.14) * (1 - glatt((q - 0.88) / 0.12))), amMund);
+      } else {
+        r = amMund < .5 ? weg(halten, seite, amMund * 2) : weg(seite, amZahn, (amMund - .5) * 2);
+        const wMund = PUTZ_WINKEL + .04 * Math.sin(t * 2.3);
+        winkel = zahl(1.45, wMund, amMund);
+      }
       const aufbau = s.kurz ? .7 : 2.6, basis = glatt((t - ein) / aufbau);
-      schaum = s.art === "spucken" ? basis * (1 - .72 * glatt((s.tau - s.len * .38) / (s.len * .14)))
-        : s.spuckEnde !== null ? basis * Math.min(1, .28 + .72 * glatt((t - s.spuckEnde) / aufbau)) : basis;
+      schaum = s.art === "spucken" ? basis * (1 - .85 * glatt((s.tau - s.len * .36) / (s.len * .14)))
+        : s.spuckEnde !== null ? basis * Math.min(1, .15 + .85 * glatt((t - s.spuckEnde) / aufbau)) : basis;
       belag = 1 - .65 * schaum;
       putzt = amMund > .9 && s.art !== "spucken";
       strich = Math.floor(2 * s.zyklen);
@@ -253,18 +284,23 @@ export function zahnbild(ph: Zahnschritt, t: number, x: number, f: number, dauer
     }
   }
   void buersteNah; void uebergabe; // frühere Armwechsel entfallen: die Bürste bleibt in einer Hand
-  // Der Schaum ist bewusster sparsam: ein Drittel weniger als früher.
-  const schaumWeniger = schaum * (2 / 3);
+  // Schaum nochmals um 30 % minimiert.
+  const schaumWeniger = schaum * (2 / 3) * 0.7;
+  const rueckenAktiv = ph !== "zPutzen" || zwRuecken || drehung > 0.5;
+  // Der rechte Ellbogen zeigt bei tiefer Hand nach außen, nicht quer in den Körper.
+  // Der linke Arm ist spiegelbildlich; beim Putzen bleibt der rechte Ellbogen unten.
+  const ellbogen = r[1] > f - 34 ? -1 : 1;
+  const ellbogenFrei = l[1] > f - 34 ? 1 : -1;
   return { r, l, p, ph, t, winkel, neigung: neigung + nicken * 0.5, buersteHand,
     /** Die Bürste bleibt in jedem Schritt in derselben Hand (nie mehr zwischen den Armen springen). */
     buersteNah: true as boolean, tubeHand, tubeWinkel, fluss,
     schaum: schaumWeniger, belag: belag > 0 ? Math.min(belag, 1 - schaumWeniger * 0.35) : belag,
-    tropfen, tropfenVon, tropfenNach, strich, spuckt, putzt,
-    /** Mouthwater: Flasche in der Hand, Wasser in der hohlen Hand, Rücken zum Spieler. */
-    flascheHand, handWasser, ruecken: drehung > 0.5,
+    tropfen, tropfenVon, tropfenNach, strich, spuckt, putzt, spuelt,
+    /** Am Spiegelschrank und beim Ausspülen am Wasserhahn steht Luni abgewandt; nur zum Zähneputzen schaut sie in die Kamera. */
+    flascheHand, handWasser, ruecken: rueckenAktiv,
     /** Beide Ellbogen knicken nach außen und unten; kein Arm greift quer über den Körper. */
-    ellbogen: 1 as 1 | -1, ellbogenFrei: 1 as 1 | -1,
-    frontal: (ph === "zPutzen" || ph === "zGurgeln") && drehung < 0.5 };
+    ellbogen: ellbogen as 1 | -1, ellbogenFrei: ellbogenFrei as 1 | -1,
+    frontal: ph === "zPutzen" && !rueckenAktiv };
 }
 export type Zahnbild = ReturnType<typeof zahnbild>;
 
@@ -383,8 +419,8 @@ export function zahnHandobjekte(c: C, z: Zahnbild, nah: Pt, fern: Pt, _x: number
 /** Lila Kontaktlinse: kleine durchscheinende Kuppel. */
 export function zeichneLinse(c: C, x: number, y: number, groesse = 1) {
   c.save(); c.translate(x, y); c.scale(groesse, groesse);
-  c.fillStyle = "rgba(154,107,214,.85)"; c.beginPath(); c.ellipse(0, 0, 1.5, 1.05, 0, 0, tau); c.fill();
-  c.fillStyle = "rgba(235,220,255,.8)"; c.beginPath(); c.ellipse(-.4, -.3, .6, .35, 0, 0, tau); c.fill();
+  c.fillStyle = "rgba(185,138,240,.92)"; c.beginPath(); c.ellipse(0, 0, 1.5, 1.05, 0, 0, tau); c.fill();
+  c.fillStyle = "rgba(245,230,255,.9)"; c.beginPath(); c.ellipse(-.4, -.3, .6, .35, 0, 0, tau); c.fill();
   c.restore();
 }
 /** Aufbewahrungsdose: weißes Gehäuse, lila Deckel; `offen` 0..1 klappt den Deckel auf. */
@@ -396,7 +432,7 @@ export function zeichneLinsenDose(c: C, x: number, y: number, offen = 0, mitLins
   if (mitLinse && offen > 0.5) { zeichneLinse(c, -1.7, -.2, .8); zeichneLinse(c, 1.7, -.2, .8); }
   // Der Deckel klappt nach hinten und liegt dann flach hinter der Dose (kein senkrechter Balken vor dem Gesicht).
   c.save(); c.translate(0, -2.2 - offen * 1.0); c.scale(1, 1 - 0.62 * offen);
-  rund(c, -3.6, -1.8, 7.2, 1.9, .8, offen > 0.5 ? "#7f55b8" : "#9a6bd6");
+  rund(c, -3.6, -1.8, 7.2, 1.9, .8, offen > 0.5 ? "#a878e3" : LINSEN_VIOLETT);
   if (offen < 0.5) { c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(-3, -1.5, 4.2, .5); }
   c.restore();
   c.restore();
@@ -406,8 +442,8 @@ export function zeichneLinsenFlasche(c: C, x: number, y: number, winkel = 0) {
   c.save(); c.translate(x, y); c.rotate(winkel);
   rund(c, -1.7, -3.2, 3.4, 6.4, 1.1, "#cfe3f5");
   rund(c, -1.4, -.8, 2.8, 2.8, .6, "#ffffff");
-  c.fillStyle = "#9a6bd6"; c.fillRect(-.7, 0, 1.4, .6);
-  rund(c, -1.0, -4.6, 2.0, 1.7, .5, "#9a6bd6");
+  c.fillStyle = LINSEN_VIOLETT; c.fillRect(-.7, 0, 1.4, .6);
+  rund(c, -1.0, -4.6, 2.0, 1.7, .5, LINSEN_VIOLETT);
   c.restore();
 }
 /** Platz von Dose und Flasche im Spiegelschrank (Weltkoordinaten bei SINK_X = x, Boden f). */

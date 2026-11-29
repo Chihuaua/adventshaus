@@ -463,6 +463,7 @@ test("Lunis TV-Routine: sie zappt selbst, CH1 endet nach drei Schleifen, NMS zum
   const h = haus();
   h.clock = { year: 2026, month: 12, day: 12, hour: 12, min: 20 };
   h.welt = "adventshaus";
+  h.ausbauSet = new Set(["tv"]); // TV-Programme sind ab Türchen 11 freigeschaltet
   h.activity = { id: "sofa", label: "Sofa", floor: 1, x: 372, face: 1, state: "sit", expr: "happy", hits: [], screen: "tv_e" };
   h.cur = null; h.tvManual.tv_e = null; h.tvDaten.tv_e.kanal = "musik";
   // CH1 läuft höchstens drei Schleifen, dann schaltet die Routine weiter.

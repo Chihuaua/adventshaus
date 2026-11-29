@@ -134,4 +134,72 @@ test("Nicht an die Morgenroutine gebunden: funktioniert zu jeder Tageszeit", () 
   }
 });
 
+test("Nachholen: der angeklickte Stuhl verfällt durch das Hunderufen nicht", () => {
+  const speicher = new Map();
+  globalThis.localStorage = { getItem: (k) => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v) };
+  const flaeche = () => ({ width: 960, height: 600, parentElement: { clientWidth: 960, clientHeight: 600 }, style: {}, getContext: () => ({}) });
+  globalThis.document = { createElement: flaeche, visibilityState: "visible" };
+  globalThis.window = { devicePixelRatio: 1 };
+
+  const alt = Math.random;
+  Math.random = () => 0.1;
+  try {
+    const haus = new G.House(flaeche(), { welt: "adventshaus", clock: { year: 2026, month: 11, day: 22, hour: 15, min: 0 } });
+    // Luni steht links im Keller; der Spieler klickt den Stuhl an, und im selben Moment büxt Odin aus.
+    haus.lf = 0; haus.lx = 300;
+    const odin = haus.hunde.get("odin");
+    odin.floor = 0; odin.x = 890; odin.schritte = []; odin.pose = "stand"; odin.gartenZeit = 40;
+    haus.gardenDoor = 1; haus.gardenWant = 1;
+    haus.nutzerEingabe = true; haus.command("raucherstuhl"); haus.nutzerEingabe = false;
+    haus.hunde.starteWeglaufen(odin);
+
+    let gerufen = false;
+    let sitztDanach = false;
+    for (let i = 0; i < 24000; i++) {
+      haus.update(0.05);
+      const w = haus.kAblauf?.schritte[haus.kAblauf.i]?.was;
+      if (w === "hundeRufenRuf") gerufen = true;
+      if (gerufen && !haus.kAblauf && haus.activity?.id === "raucherstuhl") { sitztDanach = true; break; }
+    }
+    assert.ok(gerufen, "Ein Hund lief weg und Luni rief ihn");
+    assert.ok(sitztDanach, "Nach dem Rufen holt Luni den Stuhl nach, statt an der Gartentür stehen zu bleiben");
+  } finally {
+    Math.random = alt;
+  }
+});
+
+test("Nachholen entfällt, wenn der Spieler während des Rufens etwas anderes wählt", () => {
+  const speicher = new Map();
+  globalThis.localStorage = { getItem: (k) => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v) };
+  const flaeche = () => ({ width: 960, height: 600, parentElement: { clientWidth: 960, clientHeight: 600 }, style: {}, getContext: () => ({}) });
+  globalThis.document = { createElement: flaeche, visibilityState: "visible" };
+  globalThis.window = { devicePixelRatio: 1 };
+
+  const alt = Math.random;
+  Math.random = () => 0.1;
+  try {
+    const haus = new G.House(flaeche(), { welt: "adventshaus", clock: { year: 2026, month: 11, day: 22, hour: 15, min: 0 } });
+    haus.lf = 0; haus.lx = 300;
+    const odin = haus.hunde.get("odin");
+    odin.floor = 0; odin.x = 890; odin.schritte = []; odin.pose = "stand"; odin.gartenZeit = 40;
+    haus.gardenDoor = 1; haus.gardenWant = 1;
+    haus.nutzerEingabe = true; haus.command("raucherstuhl"); haus.nutzerEingabe = false;
+    haus.hunde.starteWeglaufen(odin);
+    let gerufen = false;
+    for (let i = 0; i < 24000 && !gerufen; i++) {
+      haus.update(0.05);
+      if (haus.kAblauf?.schritte[haus.kAblauf.i]?.was === "hundeRufenRuf") gerufen = true;
+    }
+    assert.ok(gerufen, "Rufablauf läuft");
+    // Spielerklick (wie aus der Oberfläche) auf eine andere Station bricht ab und verdrängt den gemerkten Stuhl.
+    haus.nutzerEingabe = true;
+    haus.command("aschenbecher");
+    haus.nutzerEingabe = false;
+    assert.equal(haus.hundeDanach, null, "der gemerkte Stuhl wurde verworfen");
+    assert.equal(haus.kAblauf, null, "das Rufen wurde abgebrochen");
+  } finally {
+    Math.random = alt;
+  }
+});
+
 console.log(`\n${n} Hunde-Ausreißer-Prüfungen bestanden`);

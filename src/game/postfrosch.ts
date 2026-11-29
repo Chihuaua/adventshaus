@@ -179,12 +179,13 @@ export class Postfrosch {
     return this.tuer < 0.001 && this.froschImFenster();
   }
 
-  start() {
+  start(geparkt = false) {
     if (this.aktiv) return;
-    this.phase = "anfahrt";
+    this.phase = geparkt ? "aussteigen" : "anfahrt";
     this.pt = 0;
     this.walk = 0;
-    this.wagenX = -WAGEN_L - 40;
+    this.wagenX = geparkt ? PARK_X : -WAGEN_L - 40;
+    this.fx = geparkt ? AN_FAHRERTUER : 0;
     this.schiebe = 0;
     this.fahrerTuer = 0;
     this.tuer = 0;
@@ -195,7 +196,15 @@ export class Postfrosch {
     this.klopfT = -1;
     this.geklopft = false;
     this.auspuff = [];
-    this.motor(true);
+    if (geparkt) sfx.autotuer(); else this.motor(true);
+  }
+
+  /** Einzugs-Probe neu starten, ohne ein bereits abgelegtes Paket zu löschen. */
+  abbrechen() {
+    this.motor(false);
+    this.phase = null; this.pt = 0; this.schiebe = 0; this.tuer = 0; this.fahrerTuer = 0;
+    this.paketBeiFrosch = false; this.paketImWagen = true; this.abholung = null;
+    this.blaseT = -1; this.klopfT = -1; this.auspuff = [];
   }
 
   private motor(an: boolean) {

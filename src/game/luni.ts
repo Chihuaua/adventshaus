@@ -1942,7 +1942,7 @@ function drawHairBack(ctx: C, flow: number, up: boolean, lenK: number, centered 
   ctx.restore();
 }
 
-function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?: LuniZeichenpinsel) {
+function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?: LuniZeichenpinsel, frontal = false) {
   ctx.save();
   ctx.translate(0, HEAD_Y);
   if (up) ctx.scale(1, -1);
@@ -1963,8 +1963,8 @@ function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?:
     const sl = 12 * Math.max(0.5, lenK);
     ctx.moveTo(sgn * 8.6, -4.4);
     ctx.quadraticCurveTo(sgn * 11.4, sl * 0.39, sgn * (10.2 + flow * 0.3), sl);
-    ctx.quadraticCurveTo(sgn * 8.6, sl * 1.07, sgn * 7.4, sl * 0.94);
-    ctx.quadraticCurveTo(sgn * 8, sl * 0.32, sgn * 6.4, -3.4);
+    ctx.quadraticCurveTo(sgn * 8.6, sl * 1.07, sgn * (frontal ? 8.2 : 7.4), sl * 0.94);
+    ctx.quadraticCurveTo(sgn * (frontal ? 8.8 : 8), sl * 0.32, sgn * (frontal ? 7.4 : 6.4), -3.4);
     ctx.closePath();
     ctx.fillStyle = LUNI_COLORS.hair;
     ctx.fill();
@@ -3621,6 +3621,7 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     : KW;
   const r = luniRigBauen(x, y, opts);
   const backIK = opts.pianoSeat !== undefined || opts.backReach === true;
+  const zahnGesicht = opts.zahnfrontal === true && opts.mundSchaum !== undefined;
   if (shadow) {
     const airLift = Math.max(0, -r.rootY);
     ctx.save();
@@ -3732,7 +3733,19 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
   // Beim Griff in den Schrank müssen auch diese Haare, Hose und Handtuch vor beiden Armen liegen.
   if (schrank) armeVonHinten();
   /* --- Haare hinten (beim Vorbeugen hängen sie am Kopf, siehe dort) --- */
-  if (r.bend < 0.7 && !klavierHaareVorn) upperLean(() => drawHairBack(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, opts.zahnfrontal === true, pinsel));
+  if (r.bend < 0.7 && !klavierHaareVorn) upperLean(() => {
+    const flow = opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5));
+    const len = (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen;
+    if (zahnGesicht && !back) {
+      // Beim Putzen folgen auch die hinteren Haare dem Kopf. Die Gesichtsebene liegt davor.
+      ctx.save();
+      if (r.neckBend) { ctx.translate(0, r.shoulderY); ctx.rotate(r.neckBend); ctx.translate(0, -r.shoulderY); }
+      ctx.translate(headShake * 1.8 + r.headX, r.headY - HEAD_Y);
+      ctx.translate(0, r.headY); ctx.rotate(r.headTilt + headShake * 0.12); ctx.translate(0, -r.headY);
+      drawHairBack(ctx, flow, r.hairUp, len, false, pinsel);
+      ctx.restore();
+    } else drawHairBack(ctx, flow, r.hairUp, len, false, pinsel);
+  });
 
   /* Beine tauschen: das helle Bein steht jetzt hinten, das dunkle vorn. Jedes Bein behält
      Gelenk, Gangphase, Socke und Farbe; nur die Zeichenreihenfolge ändert sich. */
@@ -4086,27 +4099,34 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     // und als Blitzen des Kopfes sichtbar sein.
     const k = clamp01(hairAside);
     if (k < 0.005) {
-      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel);
+      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht);
     } else if (k > 0.995) {
       drawHairAside(ctx, k);
     } else {
       ctx.save();
       ctx.globalAlpha *= 1 - k;
-      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel);
+      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht);
       ctx.restore();
       ctx.save();
       ctx.globalAlpha *= k;
       drawHairAside(ctx, k);
       ctx.restore();
     }
+    if (zahnGesicht) {
+      // Gesichtsebene vor den Strähnen: Augen, Wangen und Mund bleiben vollständig frei.
+      ctx.fillStyle = pinsel ? pinsel.hautton(ctx, HEAD_Y, HEAD_R, K.skin, K.skinShade) : K.skin;
+      ctx.beginPath(); ctx.ellipse(0, HEAD_Y + 1.6, 7.3, 6.1, 0, 0, Math.PI * 2); ctx.fill();
+    }
     drawFace(ctx, eyeRoll > 0.01 ? "annoyed" : expr, blink, t, glasses, gaze, sick > 0.28 ? 1 : 0, singOpen, pinsel, opts.zahnfrontal, lid);
     if (opts.mundSchaum) {
+      const my = HEAD_Y + MUND_Y;
       ctx.save(); ctx.globalAlpha *= opts.mundSchaum;
+      ctx.translate(MUND_X, my + .6); ctx.scale(.7, .7); ctx.translate(-MUND_X, -(my + .6));
       ctx.fillStyle = "#abcfc9"; ctx.beginPath();
-      ctx.ellipse(MUND_X, HEAD_Y + MUND_Y + 1.1, 4.8, 2.05, -.06, 0, 2 * Math.PI); ctx.fill();
+      ctx.ellipse(MUND_X, my + 1.1, 4.8, 2.05, -.06, 0, 2 * Math.PI); ctx.fill();
       for (const [dx, dy, rad] of [[-3.65, .45, 1.6], [-2.0, -.15, 1.45], [-.5, .4, 1.8], [1.25, .05, 1.65], [3.3, .55, 1.55], [-1.5, 1.85, 1.25], [.8, 2.65, .9]]) {
         ctx.fillStyle = dy > 1 ? "#e0efe9" : "#fffef5"; ctx.beginPath();
-        ctx.arc(MUND_X + dx, HEAD_Y + MUND_Y + dy, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.arc(MUND_X + dx, my + dy, rad, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
