@@ -12,6 +12,7 @@
    ausreichend große Ziele (kein verstecktes Pixelportal).
    ======================================================================= */
 
+import { GESCHENK_FORM } from "./geschenk";
 import type { WeltId } from "./welten";
 import type { RenoRaumId } from "./renovierung";
 import { TV_SENDUNGEN, TV_SENDUNG_NAMEN, type TVSendungId } from "./tv-sendungen";
@@ -34,10 +35,14 @@ export type RaumSteinArt =
 /** Die 12 TV-Sendungs-Steine (Kontrollknöpfe unter den Welten & Kochsteinen). */
 export type TvSteinArt = `tv_${TVSendungId}`;
 
+/** Die drei Idle-Steine: jede Idle-Animation hat ihren eigenen Kontrollknopf. */
+export type IdleSteinArt = "idle_uhr" | "idle_umschauen" | "idle_gaehnen";
+
 export type SteinArt =
   | "wach" | "traum" | "horror" | "weihnacht" | "advent"
   | "bote" | "kranz" | "nikolaus" | "tag1" | "start" | "bett" | "ezbett" | "aufsteh" | "ezaufsteh" | "kaffee" | "ezkaffee"
   | "morgenroutine" | "zaehne" | "pfannengericht" | "topfgericht" | "fertigpizza"
+  | IdleSteinArt
   | TvSteinArt
   | RaumSteinArt;
 
@@ -88,6 +93,19 @@ export const PIZZA_STEIN = KOCH_PLAETZE[2];
 export const TV_PLAETZE: readonly { x: number; y: number; hit: Rect4 }[] = [
   ...Array.from({ length: 9 }, (_, i) => erdKlein(98 + i * 23, 514)),
   ...Array.from({ length: 3 }, (_, i) => erdKlein(98 + i * 23, 537)),
+];
+
+/**
+ * Idle-Steine: rechts neben der zweiten TV-Reihe, vor dem Einzug-Stein
+ * (24 × 24, fernsehtauglich, im 4:3-Bereich).
+ */
+export const IDLE_PLAETZE: readonly { x: number; y: number; hit: Rect4 }[] =
+  [196, 222, 248].map((x) => erd(x, 538));
+
+export const IDLE_STEINE: readonly { art: IdleSteinArt; aktion: "idleUhr" | "idleUmschauen" | "idleGaehnen"; label: string; platz: number }[] = [
+  { art: "idle_uhr", aktion: "idleUhr", label: "Idle: Auf die Uhr schauen", platz: 0 },
+  { art: "idle_umschauen", aktion: "idleUmschauen", label: "Idle: Umschauen", platz: 1 },
+  { art: "idle_gaehnen", aktion: "idleGaehnen", label: "Idle: Gähnen", platz: 2 },
 ];
 
 export const TV_STEINE: readonly { art: TvSteinArt; tv: TVSendungId; label: string; platz: number }[] =
@@ -167,7 +185,10 @@ export const STEIN_NAMEN: Record<SteinArt, string> = {
   kranz: "Kranz",
   nikolaus: "Nikolaus",
   tag1: "Einzug · Tag 1",
-  start: "Startbildschirm",
+  start: "Startseite",
+  idle_uhr: "Idle: Auf die Uhr schauen",
+  idle_umschauen: "Idle: Umschauen",
+  idle_gaehnen: "Idle: Gähnen",
   bett: "Bett",
   ezbett: "EZ-Bett",
   aufsteh: "Aufsteh",
@@ -211,7 +232,7 @@ export interface SteinSlot {
   hit: Rect4;
   label: string;
   /** Rufsteine lösen statt eines Weltwechsels eine Aktion oder Raum-Renovierung aus. */
-  aktion?: "post" | "kranz" | "nikolaus" | "tag1" | "einzug" | "start" | "abend" | "abendEZ" | "aufsteh" | "aufstehEZ" | "kaffee" | "kaffeeEZ" | "morgen" | "zaehne" | "kochPfanne" | "kochTopf" | "kochPizza" | TvSteinArt | RaumSteinArt;
+  aktion?: "post" | "kranz" | "nikolaus" | "tag1" | "einzug" | "start" | "abend" | "abendEZ" | "aufsteh" | "aufstehEZ" | "kaffee" | "kaffeeEZ" | "morgen" | "zaehne" | "kochPfanne" | "kochTopf" | "kochPizza" | "idleUhr" | "idleUmschauen" | "idleGaehnen" | TvSteinArt | RaumSteinArt;
   /** Zugehöriger Raum für die Renovierungssteine im linken Kiesteil. */
   raum?: RenoRaumId;
   /** Zugehörige TV-Sendung für die TV-Kontrollsteine. */
@@ -226,20 +247,29 @@ export interface SteinSlot {
  * der dritte C. So bleiben Traumstein, Wachstein und Horrorstein an ihren
  * gewohnten Plätzen.
  */
-export function steinSlots(welt: WeltId): SteinSlot[] {
+export function steinSlots(welt: WeltId, geschenk: boolean = GESCHENK_FORM): SteinSlot[] {
   const weltIndex: Record<string, number> = { normal: 0, traum: 1, gruesel: 2, weihnacht: 3 };
-  const basis: WeltId[] = welt === "adventshaus"
-    ? ["normal", "traum", "weihnacht"]
-    : ["normal", "traum", "gruesel", "weihnacht"];
+  // Geschenkform: nur Adventshaus und Gruselhaus (Beta) sind Ziele des Welt-Wechsels.
+  const basis: WeltId[] = geschenk
+    ? ["gruesel"]
+    : welt === "adventshaus"
+      ? ["normal", "traum", "weihnacht"]
+      : ["normal", "traum", "gruesel", "weihnacht"];
   const wechsel = basis
     .filter((ziel) => ziel !== welt)
     .map((ziel): SteinSlot => {
       const p = WELT_PLAETZE[weltIndex[ziel]];
-      return { ...p, art: ZIEL_ART[ziel], ziel, label: STEIN_NAMEN[ZIEL_ART[ziel]] };
+      const label = geschenk && ziel === "gruesel" ? "Gruselhaus (Beta)" : STEIN_NAMEN[ZIEL_ART[ziel]];
+      return { ...p, art: ZIEL_ART[ziel], ziel, label };
     });
   const advent: SteinSlot[] = welt === "adventshaus" ? [] : [{
-    ...ADVENT_STEIN, art: "advent", ziel: "adventshaus", label: STEIN_NAMEN.advent,
+    ...ADVENT_STEIN, art: "advent", ziel: "adventshaus",
+    label: geschenk ? "Adventshaus" : STEIN_NAMEN.advent,
   }];
+  // Geschenkform, Adventshaus: der einzige Stein ist der Weg ins Gruselhaus (Beta).
+  if (geschenk && welt === "adventshaus") return wechsel;
+  // Geschenkform, Gruselhaus (Beta): der einzige Stein ist der Weg zurück ins Adventshaus.
+  if (geschenk && welt === "gruesel") return advent;
   // Ereignisse: dicht beieinander oben im Kiesteil
   const ereignisse: SteinSlot[] = [
     { ...KRANZ_STEIN, art: "kranz", ziel: welt, label: STEIN_NAMEN.kranz, aktion: "kranz", kies: true },
@@ -280,7 +310,11 @@ export function steinSlots(welt: WeltId): SteinSlot[] {
   const start: SteinSlot[] = [
     { ...START_STEIN, art: "start", ziel: welt, label: STEIN_NAMEN.start, aktion: "start" },
   ];
-  return [...wechsel, ...advent, ...ereignisse, ...routine, ...tvSteine, ...raeume, ...tag1, ...start];
+  // Idle-Steine: je eine Idle-Animation zum Anschauen, in jedem Haus.
+  const idle: SteinSlot[] = IDLE_STEINE.map((i): SteinSlot => ({
+    ...IDLE_PLAETZE[i.platz], art: i.art, ziel: welt, label: i.label, aktion: i.aktion,
+  }));
+  return [...wechsel, ...advent, ...ereignisse, ...routine, ...tvSteine, ...raeume, ...tag1, ...start, ...idle];
 }
 
 export function steinAn(slots: SteinSlot[], x: number, y: number): SteinSlot | null {
@@ -308,6 +342,9 @@ const FARBEN: Record<SteinArt, { main: string; edge: string; glow: string }> = {
   kranz: { main: "#24402f", edge: "#f4d489", glow: "rgba(244,212,137,.26)" },
   tag1: { main: "#7042aa", edge: "#f2caff", glow: "rgba(196,126,255,.48)" },
   start: { main: "#6a4a1a", edge: "#ffb648", glow: "rgba(255,182,72,.3)" },
+  idle_uhr: { main: "#3a4a5e", edge: "#dbe7f5", glow: "rgba(190,215,245,.22)" },
+  idle_umschauen: { main: "#4a4458", edge: "#e8dcff", glow: "rgba(214,196,255,.22)" },
+  idle_gaehnen: { main: "#4e4036", edge: "#ffd9a8", glow: "rgba(255,217,168,.22)" },
   advent: { main: "#2f5a3d", edge: "#ffd98a", glow: "rgba(255,217,138,.28)" },
   bote: { main: "#2c5674", edge: "#9fe0a8", glow: "rgba(150,230,170,.22)" },
   nikolaus: { main: "#805046", edge: "#f3d59a", glow: "rgba(244,202,125,.28)" },
@@ -1020,6 +1057,53 @@ function drawSteinKern(c: C, kind: SteinArt, t = 0, px: number = STEIN.x, py: nu
     c.moveTo(x - 11, y + 3.6);
     c.lineTo(x + 11, y + 3.6);
     c.stroke();
+  } else if (kind === "idle_uhr") {
+    // Armbanduhr: rundes Zifferblatt mit Band, Zeiger wandern langsam.
+    c.fillStyle = "#2d3a4a";
+    c.beginPath(); c.roundRect(x - 4, y - 16, 8, 26, 2); c.fill();
+    c.fillStyle = edge;
+    c.beginPath(); c.arc(x, y - 3, 7.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#f7fbff";
+    c.beginPath(); c.arc(x, y - 3, 5.6, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#22303d";
+    c.lineWidth = 1.1;
+    c.lineCap = "round";
+    const a1 = -Math.PI / 2 + t * 0.4;
+    const a2 = -Math.PI / 2 + t * 0.05 + 1.9;
+    c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + Math.cos(a1) * 4.2, y - 3 + Math.sin(a1) * 4.2); c.stroke();
+    c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + Math.cos(a2) * 2.9, y - 3 + Math.sin(a2) * 2.9); c.stroke();
+  } else if (kind === "idle_umschauen") {
+    // Zwei Augen, deren Pupillen hin und her wandern, darunter ein Doppelpfeil.
+    const w = Math.sin(t * 1.6) * 1.6;
+    for (const dx of [-4.6, 4.6]) {
+      c.fillStyle = "#f7fbff";
+      c.beginPath(); c.ellipse(x + dx, y - 6, 4, 4.6, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#1a1620";
+      c.beginPath(); c.arc(x + dx + w, y - 5.6, 1.7, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = edge;
+    c.lineWidth = 1.3;
+    c.lineCap = "round";
+    c.beginPath(); c.moveTo(x - 9, y + 5); c.lineTo(x + 9, y + 5); c.stroke();
+    c.beginPath(); c.moveTo(x - 6.5, y + 2.4); c.lineTo(x - 9, y + 5); c.lineTo(x - 6.5, y + 7.6); c.stroke();
+    c.beginPath(); c.moveTo(x + 6.5, y + 2.4); c.lineTo(x + 9, y + 5); c.lineTo(x + 6.5, y + 7.6); c.stroke();
+  } else if (kind === "idle_gaehnen") {
+    // Gähnender Mund (weit offen) mit Hand davor, Augen geschlossen.
+    c.strokeStyle = "#f4ead8";
+    c.lineWidth = 1.3;
+    c.lineCap = "round";
+    for (const dx of [-4.4, 4.4]) {
+      c.beginPath(); c.arc(x + dx, y - 9, 2.4, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    }
+    c.fillStyle = "#3a1d1a";
+    c.beginPath(); c.ellipse(x, y - 1, 4.6, 5.6, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#e8a0a0";
+    c.beginPath(); c.ellipse(x, y + 1.6, 2.4, 1.6, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = edge;
+    c.beginPath(); c.roundRect(x + 1, y - 2, 8.5, 9, 3); c.fill();
+    for (let i = 0; i < 3; i++) {
+      c.beginPath(); c.roundRect(x + 2 + i * 2.4, y - 5.2, 1.9, 4.4, 1); c.fill();
+    }
   } else if (kind === "start") {
     // Startbildschirm: kleiner Monitor mit Dreieck (Haus betreten).
     c.fillStyle = "#eef7f2";

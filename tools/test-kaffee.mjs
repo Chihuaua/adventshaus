@@ -1,3 +1,5 @@
+import { readFileSync as readFileSync_ } from "node:fs";
+const GESCHENK = /GESCHENK_FORM = true/.test(readFileSync_("src/game/geschenk.ts", "utf8"));
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 
@@ -196,14 +198,14 @@ test("Klick des Spielers bricht ab und räumt auf; Traum- und Gruselhaus ohne Se
   for (let i = 0; i < 300; i++) h.update(.05);
   h.nutzerEingabe = true; h.command("sofa"); h.nutzerEingabe = false;
   assert.ok(!h.kAblauf); assert.equal(h.kaffee.tank, "maschine"); assert.equal(h.kaffee.hahnKueche, false);
-  for (const welt of ["traum", "gruesel"]) { const t = haus(welt); t.command("kaffee"); t.update(.05); assert.ok(!t.kAblauf, welt); }
+  for (const welt of ["traum", ...(GESCHENK ? [] : ["gruesel"])]) { const t = haus(welt); t.command("kaffee"); t.update(.05); assert.ok(!t.kAblauf, welt); }
 });
 
 test("Kaffee-Steine nur im normalen Haus und Weihnachtshaus", () => {
   const art = (w) => G.steinSlots(w).map((s) => s.art);
   for (const w of ["normal", "weihnacht"]) assert.ok(art(w).includes("kaffee") && art(w).includes("ezkaffee"), w);
   // Neu: alle Steine sind in allen Häusern sichtbar (Aktionen bleiben weltabhängig).
-  for (const w of ["traum", "gruesel"]) assert.ok(art(w).includes("kaffee"), w);
+  for (const w of ["traum", ...(GESCHENK ? [] : ["gruesel"])]) assert.ok(art(w).includes("kaffee"), w);
 });
 
 test("Körperhaltung, Armrichtungen und fließende Schranktüren beim Stopfen und Kaffeekochen", () => {

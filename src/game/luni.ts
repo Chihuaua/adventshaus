@@ -103,7 +103,13 @@ export type LuniState =
   | "labBend"
   | "labBrush"
   | "sleepBend"
-  | "pet";
+  | "pet"
+  /** Leerlauf-Idle: Blick auf die Armbanduhr (phase 0..1). */
+  | "uhrBlick"
+  /** Leerlauf-Idle: Umschauen – Kopf pendelt, Blick wandert (phase 0..1). */
+  | "umschauen"
+  /** Leerlauf-Idle: Gähnen mit der Hand vor dem Mund (phase 0..1). */
+  | "gaehnen";
 
 /** Socke eines Fußes: an (true), aus (false) oder eine Zahl 0..1 = so weit ist sie schon über den Fuß gezogen. */
 export type SockenZustand = boolean | number;
@@ -128,7 +134,9 @@ export type LuniExpr =
   /** Angeekelt: Strichaugen, normale Augenbrauen, verzogener Mund. */
   | "ekel"
   /** Gähnen: Augen zu, weit offener Mund. */
-  | "yawn";
+  | "yawn"
+  /** Essen: der Mund kaut in kleinen Bewegungen. */
+  | "essen";
 
 /** Ein Studiopinsel bemalt vorhandene Schnittteile. Gelenke und Zeichenreihenfolge bleiben bei Luni. */
 export interface LuniZeichenpinsel {
@@ -1201,6 +1209,60 @@ function buildRig(state: LuniState, t: number, walkP: number, phase: number, rea
       r.legFar = leg([-3.6, -10], [-4.2, 0]);
       r.legNear = leg([3.6, -10], [4.2, 0]);
       r.hairFlow = -0.8 * p;
+      break;
+    }
+
+    case "uhrBlick": {
+      // Arm anheben, Handgelenk vor die Brust drehen, Kopf senkt sich zur Uhr.
+      // Hoch in den ersten 25 %, halten, in den letzten 25 % wieder sinken.
+      const k = Math.min(1, phase / 0.25, (1 - phase) / 0.25);
+      const e = k * k * (3 - 2 * k);
+      r.rootY = breathe * 0.4;
+      r.headTilt = 0.03 + e * 0.26;
+      r.armNear = {
+        elbow: [lerp(6.4, 8.5, e), lerp(-29, -30.5, e)],
+        hand: [lerp(7.6, 1.6, e), lerp(-21.5, -35.5, e)],
+      };
+      r.armFar = { elbow: [-6.4, -29], hand: [-7.6, -21.5 + breathe * 0.3] };
+      r.legFar = leg([-3.6, -10], [-4.2, 0]);
+      r.legNear = leg([3.6, -10], [4.2, 0]);
+      r.handNear = e > 0.5 ? "faust" : "offen";
+      r.hairFlow = 0.3 * e;
+      break;
+    }
+
+    case "umschauen": {
+      // Kopf pendelt mit dem Blick, das Gewicht wechselt leicht von Bein zu Bein.
+      const w = Math.sin(phase * Math.PI * 4);
+      r.rootY = breathe * 0.4;
+      r.rootX = w * 0.6;
+      r.headTilt = -0.04 + w * 0.07;
+      r.armFar = { elbow: [-6.4, -29], hand: [-7.6, -21.5 + breathe * 0.3] };
+      r.armNear = { elbow: [6.4, -29], hand: [7.6, -21.5 + breathe * 0.3] };
+      r.legFar = leg([-3.6, -10], [-4.2, 0]);
+      r.legNear = leg([3.6, -10], [4.2, 0]);
+      r.hairFlow = w * 0.9;
+      break;
+    }
+
+    case "gaehnen": {
+      // Hand vor den Mund, Kopf leicht zurück; der andere Arm streckt sich kurz.
+      const k = Math.min(1, phase / 0.22, (1 - phase) / 0.3);
+      const e = k * k * (3 - 2 * k);
+      r.rootY = breathe * 0.4 - e * 0.8;
+      r.headTilt = -0.2 * e;
+      r.armNear = {
+        elbow: [lerp(6.4, 8, e), lerp(-29, -31, e)],
+        hand: [lerp(7.6, 4.2, e), lerp(-21.5, -42.5, e)],
+      };
+      r.armFar = {
+        elbow: [lerp(-6.4, -9, e), lerp(-29, -33, e)],
+        hand: [lerp(-7.6, -13, e), lerp(-21.5, -30, e)],
+      };
+      r.legFar = leg([-3.6, -10], [-4.2, 0]);
+      r.legNear = leg([3.6, -10], [4.2, 0]);
+      r.handNear = e > 0.4 ? "faust" : "offen";
+      r.hairFlow = -0.5 * e;
       break;
     }
 
@@ -2316,6 +2378,14 @@ function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = tr
       ctx.ellipse(mx, mY + 0.5, 1.7, 2.3, 0, 0, Math.PI * 2);
       ctx.fill();
       break;
+    case "essen": {
+      // Kauen: der Mund öffnet und schließt sich in kleinen, schnellen Bewegungen.
+      const kau = 0.3 + Math.abs(Math.sin(t * 5.6)) * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(mx, mY - 0.1, 1.3, kau, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
     case "sing": {
       // Mitsingen: bei geschlossenem Mund (Pausen und zwischen den Noten) ein
       // geschlossenes Lächeln, bei aktivem Ton öffnet sich der Mund passend.

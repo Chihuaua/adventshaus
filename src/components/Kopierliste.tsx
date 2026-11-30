@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { datumAlsIso, datumAusText, heuteBerlin, tagesplan, tagesplanAlsText } from "@/game/tagesplan";
+import { IDLE_AKTIONEN, LEERLAUF_AKTIONEN, LEERLAUF_ZEITEN, leerlaufAlsText } from "@/game/leerlauf";
 import {
   GRUPPEN_NAMEN,
   KALENDER_REGELN,
@@ -22,7 +24,28 @@ import { PATCH_ZIP } from "@/game/patch";
 
 const GRUPPEN: readonly EreignisGruppe[] = ["taeglich", "woechentlich", "jaehrlich", "hintergrund"];
 
-type KopierZiel = "alles" | "sofort" | "tueren" | "kalender" | "ereignisse" | `tuer-${number}` | `ereignis-${string}` | null;
+/** Uhrzeit aus Sekunden seit Mitternacht (24:00 am Tagesende). */
+function planZeit(sek: number): string {
+  if (sek >= 86400) return "24:00";
+  const s = Math.max(0, Math.floor(sek));
+  return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+}
+
+/** Lädt einen Text als Datei herunter (gleiche Art wie die übrige Liste). */
+function ladeDatei(text: string, dateiname: string) {
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = dateiname;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+type KopierZiel = "alles" | "sofort" | "tagesplan" | "leerlauf" | "tueren" | "kalender" | "ereignisse" | `tuer-${number}` | `ereignis-${string}` | null;
 
 async function inZwischenablage(text: string): Promise<boolean> {
   try {
@@ -197,6 +220,9 @@ function EreignisKarte({
 
 export default function Kopierliste() {
   const [kopiert, setKopiert] = useState<KopierZiel>(null);
+  const [tagesDatum, setTagesDatum] = useState<string>(() => datumAlsIso(heuteBerlin()));
+  const plan = tagesplan(datumAusText(tagesDatum) ?? heuteBerlin());
+  const planText = tagesplanAlsText(datumAusText(tagesDatum) ?? heuteBerlin());
   const [hinweis, setHinweis] = useState("Alles markieren und kopieren – oder einzeln pro Türchen.");
   const timer = useRef<number | null>(null);
 
@@ -209,7 +235,7 @@ export default function Kopierliste() {
     setKopiert(ok ? ziel : null);
     setHinweis(
       ok
-        ? `${ziel === "alles" ? "Die ganze Liste" : ziel === "sofort" ? "Die Sofort-Freigaben" : ziel === "tueren" ? "Türchen und Deko" : ziel === "kalender" ? "Kalenderregeln und Schmuck-Reihenfolge" : ziel === "ereignisse" ? "Alle Zeitereignisse" : "Der Eintrag"} liegt in der Zwischenablage.`
+        ? `${ziel === "alles" ? "Die ganze Liste" : ziel === "tagesplan" ? "Der Tagesplan" : ziel === "leerlauf" ? "Idle- und Leerlauf-Aktionen" : ziel === "sofort" ? "Die Sofort-Freigaben" : ziel === "tueren" ? "Türchen und Deko" : ziel === "kalender" ? "Kalenderregeln und Schmuck-Reihenfolge" : ziel === "ereignisse" ? "Alle Zeitereignisse" : "Der Eintrag"} liegt in der Zwischenablage.`
         : "Kopieren wurde vom Browser blockiert. Bitte die Liste als .txt herunterladen.",
     );
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -284,6 +310,110 @@ export default function Kopierliste() {
             {TV_TEXT.sendungen} TV-Sendungen · je {TV_TEXT.sendungsLaenge} · CH1 im Automatikbetrieb höchstens dreimal.
           </p>
         </div>
+
+        <section className="mt-4 rounded-xl bg-[#0a1c23]/92 p-3.5 ring-1 ring-white/10 sm:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display text-[11px] tracking-[0.18em] text-amber-glow">TAGESPLAN · ZEITFENSTER</h2>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-mint-400">
+                Chronologisch: <span className="text-teal">AKTION</span> = automatische Handlung oder Termin, <span className="text-mint-200">RUHE</span> = nichts passiert automatisch.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={tagesDatum}
+                onChange={(e) => setTagesDatum(e.target.value)}
+                aria-label="Datum für den Tagesplan"
+                className="min-h-9 rounded-md bg-[#07161c] px-2 py-1 text-[12px] text-mint-50 ring-1 ring-white/10 focus:ring-teal/50"
+              />
+              <KopierKnopf art="klein" text={planText} ziel="tagesplan" kopiert={kopiert} onKopieren={kopiere} />
+              <button
+                type="button"
+                onClick={() => ladeDatei(planText, `Tagesplan-${tagesDatum}.txt`)}
+                className="btn-press min-h-9 rounded-md bg-[#132a33] px-2.5 py-1.5 text-[11px] font-medium text-mint-200 ring-1 ring-white/10 hover:bg-ink-700 hover:text-teal"
+              >
+                ↓ .txt
+              </button>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-mint-400">
+            {plan.datumText} · {plan.aktionen} Aktionen · Ruhe gesamt {Math.floor(plan.ruheMinuten / 60)} Std. {plan.ruheMinuten % 60} Min.
+          </p>
+          <ol className="luni-liste mt-3 max-h-[52dvh] space-y-1.5 overflow-y-auto pr-1">
+            {plan.fenster.map((f) => {
+              const dauer = f.bis - f.von;
+              const zeit = dauer < 120
+                ? `${planZeit(f.von)} · ca. ${Math.round(dauer)} Sek.`
+                : `${planZeit(f.von)}–${planZeit(f.bis)}`;
+              return (
+                <li
+                  key={`${f.von}-${f.typ}-${f.titel}`}
+                  className={`rounded-lg px-2.5 py-1.5 ring-1 ${f.typ === "aktion" ? "bg-[#0b2a25]/70 ring-teal/25" : "bg-[#07161c] ring-white/8"}`}
+                >
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-[11.5px] text-mint-50">{zeit}</span>
+                    <span className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide ${f.typ === "aktion" ? "bg-teal/15 text-teal" : "bg-white/5 text-mint-400"}`}>
+                      {f.typ === "aktion" ? "AKTION" : "RUHE"}
+                    </span>
+                    <span className="text-[12.5px] font-semibold text-mint-50">{f.titel}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-mint-400">{f.text}</p>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-3 border-t border-white/8 pt-2.5">
+            <div className="font-display text-[9px] tracking-[0.18em] text-teal">HINWEISE</div>
+            <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-mint-400">
+              {plan.hinweise.map((h) => <li key={h}>• {h}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        <section className="mt-4 rounded-xl bg-[#0a1c23]/92 p-3.5 ring-1 ring-white/10 sm:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display text-[11px] tracking-[0.18em] text-amber-glow">LEERZEITEN · IDLE &amp; LEERLAUF</h2>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-mint-400">
+                In Leerzeiten bleibt Luni in {Math.round(LEERLAUF_ZEITEN.idleAnteil * 100)} % der Fälle stehen (Idle), sonst geht sie durchs Haus. Pause zwischen zwei Entscheidungen {LEERLAUF_ZEITEN.warten[0]}–{LEERLAUF_ZEITEN.warten[1]} s; nach einem Spielerbefehl {LEERLAUF_ZEITEN.pauseNachEingabe} s Ruhe.
+              </p>
+            </div>
+            <KopierKnopf art="klein" text={leerlaufAlsText()} ziel="leerlauf" kopiert={kopiert} onKopieren={kopiere} />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[0.9fr_1.1fr]">
+            <div>
+              <div className="font-display text-[9px] tracking-[0.18em] text-teal">IDLE-AKTIONEN · JE EIN STEIN UNTER DEM HAUS</div>
+              <ul className="mt-2 space-y-1.5">
+                {IDLE_AKTIONEN.map((a) => (
+                  <li key={a.art} className="rounded-lg bg-[#07161c] px-2.5 py-2 ring-1 ring-white/8">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-mint-50">{a.name}</span>
+                      <span className="font-mono text-[10.5px] text-mint-400">{a.dauer.toFixed(1)} s</span>
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-mint-400">{a.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <div className="font-display text-[9px] tracking-[0.18em] text-teal">LEERLAUF-AKTIONEN · ZUFÄLLIG, NACH GEWICHT</div>
+              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {LEERLAUF_AKTIONEN.map((a) => (
+                  <li key={a.id} className="rounded-lg bg-[#07161c] px-2.5 py-1.5 ring-1 ring-white/8">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-mint-50">{a.name}</span>
+                      <span className="font-mono text-[10px] text-mint-400">
+                        {a.dauer ? `${a.dauer[0]}–${a.dauer[1]} s` : a.eigen ? "eigener Ablauf" : "Weg"} · ×{a.gewicht}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-mint-400">{a.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
 
         <section className="mt-4 rounded-xl bg-[#0a1c23]/92 p-3.5 ring-1 ring-white/10 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">

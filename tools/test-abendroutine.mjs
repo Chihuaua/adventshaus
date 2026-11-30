@@ -1,3 +1,5 @@
+import { readFileSync as readFileSync_ } from "node:fs";
+const GESCHENK = /GESCHENK_FORM = true/.test(readFileSync_("src/game/geschenk.ts", "utf8"));
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 
@@ -17,7 +19,7 @@ const haus = (welt, clock = datum(2026, 11, 22)) => new G.House(canvas(), { welt
 let ton = [];
 G.sfx.zahnpflege = art => ton.push(art);
 
-for (const w of ["normal", "weihnacht", "traum", "gruesel"]) {
+for (const w of ["normal", "weihnacht", "traum", ...(GESCHENK ? [] : ["gruesel"])]) {
   const h = haus(w), slots = G.steinSlots(w), erlaubt = ["normal", "weihnacht"].includes(w);
   // Sichtbarkeit: Bettsteine stehen in jedem Haus. Aktiv sind sie nur in Abendwelten.
   const bett = slots.find(s => s.aktion === "abend");

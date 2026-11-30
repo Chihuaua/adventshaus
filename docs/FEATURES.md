@@ -207,6 +207,24 @@ adventskalender-schmuck | src/game/advent-schmuck.ts | adventSchmuck
 adventskalender-deko-nach-schliessen | src/game/house.ts | dekoWarteschlangeStarten
 adventskalender-neu-glitzer | src/game/house.ts | neuGlitzerMerken
 adventskalender-neuigkeiten-tests | tools/test-neuigkeiten.mjs | Neuigkeiten-Tests
+freibanner-nach-kalender | src/game/house.ts | drawFreiBanner
+freibanner-weg | src/game/house.ts | freiBannerWeg
+geschenk-schalter | src/game/geschenk.ts | GESCHENK_FORM
+geschenk-tests | tools/test-geschenk.mjs | Geschenk-Tests
+startseite-textanordnung-tests | tools/test-startseite.mjs | Startseiten-Tests
+tagesplan-datei | src/game/tagesplan.ts | tagesplanAlsText
+tagesplan-tests | tools/test-tagesplan.mjs | Tagesplan-Tests
+hundebell-profile | src/game/audio/hundebell.ts | HUNDEBELL
+hundebell-klang | src/game/audio.ts | hundebell(
+hundebell-takt | src/game/hunde.ts | maulTakt
+hundebell-tests | tools/test-hundebellen.mjs | Hundebell-Tests
+leerlauf-datei | src/game/leerlauf.ts | LEERLAUF_AKTIONEN
+leerlauf-idle-posen | src/game/luni.ts | case "uhrBlick"
+leerlauf-entscheidung | src/game/house.ts | leerlaufEntscheiden
+leerlauf-idle-steine | src/game/steine.ts | IDLE_STEINE
+essen-gabel | src/game/tagesroutine.ts | drawGabel
+essen-kauen | src/game/luni.ts | case "essen"
+leerlauf-tests | tools/test-leerlauf.mjs | Leerlauf-Tests
 adventskalender-schmuckliste | src/game/advent-schmuck.ts | ADVENT_SCHMUCK
 adventskalender-ecken | src/game/advent-schmuck.ts | adventSchmuckGlanz
 adventskalender-tuerchenbilder | src/game/advent-spielbilder.ts | adventBildSpiel
@@ -428,3 +446,6 @@ tv-ton-standard-nach-kanal | src/game/tv.ts | tvStandardStumm
 tv-zapping-routine-taeglich | src/game/tv.ts | tvTagesplan
 ch1-max-drei-schleifen | src/game/tv.ts | TV_CH1_SCHLEIFE
 malfreude-konturen-dann-farbe | src/game/tv-sendungen.ts | Konturen vorzeichnen
+
+## Arbeitsansicht und Verschenk-Version in einer Datei
+Über `#adventshaus` läuft die volle Adventshaus-Arbeitsansicht (alle Steine inkl. `START_STEIN` zur Startseite, UFO, Studio-Link und alle Studio-Adressen); über `#geschenk` (und `#geschenk-gruselhaus`) lässt sich in derselben HTML-Datei die Verschenk-Version aufrufen (`geschenk={true}` in `HouseView` / `House`, `GESCHENK_FORM = false` als Projektstandard).
