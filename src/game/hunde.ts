@@ -935,6 +935,8 @@ export interface HundZustand {
   bellTimer: number;
   /** Sichtbarer Bellstoß beim Laufen (Sekunden). */
   bellMund: number;
+  /** Vorheriger Wert der Maul-Schwingung (für das Öffnen des Maules). */
+  maulPrev: number;
 }
 
 export interface HausUmgebung {
@@ -953,8 +955,10 @@ export interface HausUmgebung {
   luniRauchen?: boolean;
   /** In diesem Bildschritt hat sie gerade zu rauchen begonnen (einmalige Gelegenheit). */
   rauchNeu?: boolean;
-  /** Rückruf für ein sanftes Bellen (tief = true für Apollo). */
+  /** Rückruf für ein sanftes Bellen (tief = true für Apollo), z. B. beim Streicheln. */
   onWuff?: (tief: boolean) => void;
+  /** Ein Bell im Takt des Maules: jedes Öffnen des Maules erzeugt genau einen Laut. */
+  onBellen?: (id: HundId) => void;
   /** Der Kaffeeautomat vibriert gerade. */
   automatAn?: boolean;
   /** Ort des Automaten (Stockwerk und x), zu dem die Hunde rennen. */
@@ -999,6 +1003,7 @@ function erzeugeHund(id: HundId, x: number, face: 1 | -1, startPose: HundPose, t
     automatPause: 0,
     bellTimer: 0,
     bellMund: 0,
+    maulPrev: -1,
   };
 }
 
@@ -1341,8 +1346,25 @@ export class HundeWelt {
     }
   }
 
+  /**
+   * Bellen synchron zum Maul: Die Kopfbewegung des Bellens schwingt mit
+   * derselben Zeit h.t wie die Zeichnung. Jedes Mal, wenn sie nach oben
+   * schwingt (das Maul öffnet sich), erklingt genau ein Bell.
+   */
+  private maulTakt(h: HundZustand, env: HausUmgebung) {
+    const bellt = h.bellMund > 0 || h.pose === "bark";
+    if (!bellt) {
+      h.maulPrev = -1;
+      return;
+    }
+    const s = Math.sin(h.t * (h.pose === "bark" ? 14 : 16));
+    if (h.maulPrev <= 0 && s > 0) env.onBellen?.(h.id);
+    h.maulPrev = s;
+  }
+
   private updateHund(h: HundZustand, dt: number, env: HausUmgebung) {
     h.t += dt;
+    this.maulTakt(h, env);
     h.gartenPause = Math.max(0, h.gartenPause - dt);
 
     // Natürliches Blinzeln
@@ -1417,7 +1439,6 @@ export class HundeWelt {
             h.tuerGebellt = true;
             h.pose = "bark";
             h.timer = 0.9;
-            env.onWuff?.(h.id === "apollo");
           } else if (h.timer <= 0) {
             h.pose = "sit";
             h.timer = 6;
@@ -1483,11 +1504,10 @@ export class HundeWelt {
   }
 
   /** Eigener Bell-Takt für den Automaten: unterwegs und beim Hin-und-her-Laufen durchgehend aktiv. */
-  private bellTakt(h: HundZustand, dt: number, env: HausUmgebung) {
+  private bellTakt(h: HundZustand, dt: number) {
     h.bellMund = Math.max(0, h.bellMund - dt);
     h.bellTimer -= dt;
     if (h.bellTimer <= 0) {
-      env.onWuff?.(h.id === "apollo");
       h.bellMund = 0.36;
       h.bellTimer = 0.95 + this.zufall() * 0.65;
     }
@@ -1518,7 +1538,7 @@ export class HundeWelt {
         h.face = z.x >= h.x ? 1 : -1;
         h.pose = "bark";
         h.automatPause = 0.85 + this.zufall() * 0.7;
-        this.bellTakt(h, dt, env);
+        this.bellTakt(h, dt);
         return;
       }
       if (!h.schritte.length) {
@@ -1528,7 +1548,7 @@ export class HundeWelt {
         }
         this.schickeNach(h, z.floor as 0 | 1 | 2, startX, true);
       }
-      this.bellTakt(h, dt, env);
+      this.bellTakt(h, dt);
       this.bewegeSchritt(h, dt, env);
       if (!h.schritte.length && h.floor === z.floor) {
         h.automatPhase = "vorOrt";
@@ -1544,7 +1564,7 @@ export class HundeWelt {
       return;
     }
 
-    this.bellTakt(h, dt, env);
+    this.bellTakt(h, dt);
 
     // Aufgeregt vor dem Automaten hin und her laufen – der Blick bleibt fest auf der Maschine!
     if (h.schritte.length) {

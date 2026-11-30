@@ -1,3 +1,5 @@
+import { readFileSync as readFileSync_ } from "node:fs";
+const GESCHENK = /GESCHENK_FORM = true/.test(readFileSync_("src/game/geschenk.ts"));
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 
@@ -26,6 +28,7 @@ function canvas() {
 }
 
 test("Einzug · Tag 1: eigener violetter Stein, sichtbar und ohne Überlappung", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   for (const w of ["normal", "traum", "gruesel", "weihnacht"]) assert.equal(G.steinSlots(w).some(s => s.aktion === "tag1"), false, w);
   const slots = G.steinSlots("adventshaus"), s = slots.find(s => s.aktion === "tag1");
   assert.equal(s.label, "Einzug · Tag 1"); assert.equal(s.art, "tag1"); assert.deepEqual(s.hit, G.TAG1_STEIN.hit);
@@ -47,6 +50,7 @@ test("Einzug · Tag 1: eigener violetter Stein, sichtbar und ohne Überlappung",
 });
 
 test("Einzug und Tag 1 starten denselben Ablauf; der Stein ist auch in der vorderen Ebene", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   speicher.clear(); const h = haus(); h.einzug.fertig();
   h.command("stein_einzug"); assert.equal(h.einzug.aktiv, true); assert.equal(h.einzug.t, 0);
   h.einzug.fertig(); h.probeEreignis("einzug"); assert.equal(h.einzug.aktiv, true); assert.equal(h.einzug.t, 0);
@@ -129,6 +133,7 @@ test("Werkzeuggeräusche setzen schon beim Herunterrollen ein und bleiben dicht"
 });
 
 test("Klick startet den Rundgang und die Frösche kommen sichtbar durch die Türen", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   speicher.clear(); const h = haus(); h.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 960, height: 600 });
   h.einzug.fertig(); h.onDown({ clientX: 318, clientY: 550, pointerType: "mouse", preventDefault() {} });
   assert.equal(h.einzug.aktiv, true); assert.equal(h.einzug.t, 0);

@@ -159,6 +159,41 @@ export function drawNapfPaar(c: C, id: HundId, futter: number) {
 }
 
 /** Teller auf dem Couchtisch, solange Luni vor dem Fernseher isst. */
+/**
+ * Kleine Gabel in Lunis Hand: Griff am Handpunkt, Zinken zeigen in Richtung
+ * `winkel` (Radiant, 0 = nach rechts). `bissen` 0..1 zeigt einen Happen auf den Zinken.
+ */
+export function drawGabel(c: C, x: number, y: number, winkel: number, bissen = 0) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(winkel);
+  c.strokeStyle = "#c9ced4";
+  c.lineCap = "round";
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(-4.5, 0);
+  c.lineTo(3.2, 0);
+  c.stroke();
+  c.lineWidth = 0.8;
+  for (const dy of [-1.3, 0, 1.3]) {
+    c.beginPath();
+    c.moveTo(3, dy * 0.4);
+    c.lineTo(6.4, dy);
+    c.stroke();
+  }
+  if (bissen > 0.05) {
+    c.fillStyle = "#c98f4e";
+    c.beginPath();
+    c.ellipse(5.4, 0, 1.9 * bissen, 1.4 * bissen, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#a86b32";
+    c.beginPath();
+    c.ellipse(5.9, -0.4, 0.8 * bissen, 0.6 * bissen, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
 export function drawEssTeller(c: C, x: number, y: number, rest: number) {
   c.beginPath();
   c.ellipse(x, y, 11, 3.6, 0, 0, Math.PI * 2);

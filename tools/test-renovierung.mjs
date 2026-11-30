@@ -1,3 +1,5 @@
+import { readFileSync as readFileSync_ } from "node:fs";
+const GESCHENK = /GESCHENK_FORM = true/.test(readFileSync_("src/game/geschenk.ts"));
 // Prüfungen für die Tapetenwechsel-Vorschläge (ohne Browser).
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -219,6 +221,7 @@ test("Bad-Fliesen-Methode: Reihe für Reihe von unten nach oben, Kleber, Fliesen
 });
 
 test("Kiesteil links: 9 überlappungsfreie Raum-Steine (≥ 24×24), einer für jeden Raum", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   assert.equal(S.KIES_PLAETZE.length, 12, "10 Kiesplätze (9 Räume + Kranz)");
   assert.equal(S.RAUM_STEINE.length, 9, "alle 9 Räume haben einen Stein");
   assert.equal(S.MUSIKZIMMER_STEIN, S.KIES_PLAETZE[0], "Musikzimmer auf Platz 1");

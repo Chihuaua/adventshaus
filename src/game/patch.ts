@@ -2,7 +2,7 @@
    Patch-Dateien der aktuellen Sitzung (Inhalt der UFO-/Schlitten-Station)
 
    Dieses Modul wird von tools/ufo-bauen.mjs erzeugt. Das Menü oben rechts
-   bietet LCL-Neu-Glitzer-Deko-167.zip, die TXT-Datei und die Code-Vorschau an.
+   bietet LCL-Adventshaus-Standard-Arbeit-191.zip, die TXT-Datei und die Code-Vorschau an.
    ======================================================================= */
 
 export interface PatchDatei {
@@ -11,8 +11,8 @@ export interface PatchDatei {
   inhalt: string;
 }
 
-export const PATCH_KURZ = "Neu-Glitzer-Deko";
-export const PATCH_NUMMER = 167;
+export const PATCH_KURZ = "Adventshaus-Standard-Arbeit";
+export const PATCH_NUMMER = 191;
 export const PATCH_ZIP =
   `LCL-${PATCH_KURZ}-${String(PATCH_NUMMER).padStart(2, "0")}.zip`;
 export const PATCH_TXT =

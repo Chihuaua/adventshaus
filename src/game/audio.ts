@@ -1,3 +1,5 @@
+import { HUNDEBELL, type BellHund } from "./audio/hundebell";
+
 type Wave = "sine" | "square" | "triangle" | "sawtooth";
 export type WerkzeugArt = "hammer" | "saege" | "kettensaege" | "schweiss" | "akku" | "pressluft" | "schrauber" | "hochdruck" | "pinsel" | "massband" | "bohrer" | "kleber" | "plane";
 
@@ -281,12 +283,36 @@ export class Sfx {
     }
   }
 
-  /** Sanftes, freundliches Hundebellen (Odin heller, Apollo etwas tiefer). */
+  /** Ein Bell von Odin oder Apollo (Profil in audio/hundebell.ts). */
+  hundebell(hund: BellHund) {
+    const ctx = this.ctx;
+    const master = this.master;
+    if (!ctx || !master || this.muted) return;
+    const p = HUNDEBELL[hund];
+    const t0 = ctx.currentTime;
+    const kehle = ctx.createOscillator();
+    kehle.type = p.welle;
+    kehle.frequency.setValueAtTime(p.hoch, t0);
+    kehle.frequency.exponentialRampToValueAtTime(p.tief, t0 + p.dauer);
+    const klang = ctx.createBiquadFilter();
+    klang.type = "lowpass";
+    klang.frequency.setValueAtTime(p.filter * 1.8, t0);
+    klang.frequency.exponentialRampToValueAtTime(p.filter * 0.6, t0 + p.dauer);
+    const huelle = ctx.createGain();
+    huelle.gain.setValueAtTime(0.0001, t0);
+    huelle.gain.exponentialRampToValueAtTime(p.lautstaerke, t0 + 0.012);
+    huelle.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dauer);
+    kehle.connect(klang);
+    klang.connect(huelle);
+    huelle.connect(master);
+    kehle.start(t0);
+    kehle.stop(t0 + p.dauer + 0.03);
+    this.noise(p.dauer * 0.9, p.rauschen, p.maul, p.maulGuete);
+  }
+
+  /** Sanftes Hundebellen für Streicheln: tief = Apollo, sonst Odin. */
   wuff(tief = false) {
-    const f0 = tief ? 175 : 245;
-    const f1 = tief ? 105 : 150;
-    this.tone({ f: f0, f2: f1, dur: 0.14, type: "triangle", gain: 0.08, attack: 0.01 });
-    this.noise(0.08, 0.035, tief ? 420 : 620, 1.8);
+    this.hundebell(tief ? "apollo" : "odin");
   }
 
   ui() {

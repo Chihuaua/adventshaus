@@ -6,6 +6,7 @@ import { wechsleWelt } from "@/game/welten";
 import { PATCH_TXT, PATCH_VORSCHAU } from "@/game/patch";
 import { patchTxtHerunterladen, patchZipHerunterladen } from "@/components/PatchView";
 import { Icon } from "@/components/Icons";
+import { GESCHENK_FORM } from "@/game/geschenk";
 import StandTransfer from "@/components/StandTransfer";
 
 
@@ -29,10 +30,13 @@ function patchAktion(eintrag: string) {
 export default function HouseView({
   welt = "normal",
   ausbauVorschau = null,
+  geschenk = GESCHENK_FORM,
 }: {
   welt?: "normal" | "gruesel" | "weihnacht" | "traum" | "adventshaus";
   /** Nur Adventshaus: Ausbaustufe zur Abnahme (0–24), null = echter Stand. */
   ausbauVorschau?: number | null;
+  /** Verschenk-Version: ohne UFO, Studio und Entwicklungssteine. */
+  geschenk?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [muted, setMuted] = useState(false);
@@ -51,7 +55,14 @@ export default function HouseView({
     const house = new House(cv, {
       welt,
       ausbauVorschau,
-      onWelt: wechsleWelt,
+      geschenk,
+      onWelt: (ziel) => {
+        if (!geschenk) {
+          wechsleWelt(ziel);
+          return;
+        }
+        window.location.hash = ziel === "gruesel" ? "#geschenk-gruselhaus" : "#geschenk";
+      },
       onUpdate: () => setTransfer(true),
       onUfo: patchAktion,
       onStart: () => {
@@ -62,7 +73,7 @@ export default function HouseView({
     const onFonts = () => house.resize();
     if (document.fonts?.ready) void document.fonts.ready.then(onFonts);
     return () => house.destroy();
-  }, [welt, ausbauVorschau]);
+  }, [welt, ausbauVorschau, geschenk]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -107,12 +118,14 @@ export default function HouseView({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <a
-              href="#studio"
-              className="rounded bg-[#132a33] px-2 py-1 font-display text-[8px] tracking-[0.18em] text-amber-glow ring-1 ring-white/10 transition hover:bg-ink-700 sm:text-[9px]"
-            >
-              STUDIO →
-            </a>
+            {!geschenk && (
+              <a
+                href="#studio"
+                className="rounded bg-[#132a33] px-2 py-1 font-display text-[8px] tracking-[0.18em] text-amber-glow ring-1 ring-white/10 transition hover:bg-ink-700 sm:text-[9px]"
+              >
+                STUDIO →
+              </a>
+            )}
             <button
               onClick={toggleMute}
               aria-label={muted ? "Ton an" : "Ton aus"}

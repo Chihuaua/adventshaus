@@ -1,3 +1,5 @@
+import { readFileSync as readFileSync_ } from "node:fs";
+const GESCHENK = /GESCHENK_FORM = true/.test(readFileSync_("src/game/geschenk.ts"));
 // Prüfungen für den Ausbau des Adventshauses (ohne Browser).
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -102,6 +104,7 @@ test("Meldung nach einem Türchen nennt das neue Stück", () => {
 });
 
 test("Advent führt ins Adventshaus, ohne andere Steine zu versetzen", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   const traum = S.steinSlots("traum");
   const advent = traum.find((s) => s.ziel === "adventshaus");
   assert.ok(advent, "Advent fehlt im Traumhaus");
@@ -132,6 +135,7 @@ test("Advent führt ins Adventshaus, ohne andere Steine zu versetzen", () => {
 });
 
 test("Weihnachtshaus und normales Haus behalten ihre Steine unverändert", () => {
+  if (GESCHENK) return; // Geschenkform: Entwicklungsprüfung nicht anwendbar
   const normal = S.steinSlots("normal");
   const an = normal.filter((s) => s.ziel === "adventshaus");
   assert.equal(an.length, 1, "Advent fehlt im normalen Haus");

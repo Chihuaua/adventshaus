@@ -58,6 +58,7 @@ import {
   type GOLState,
 } from "./gol";
 import {
+  FLAUSCHI_DINGE,
   FLAUSCHI_KNOEPE,
   FLAUSCHI_ZURUECK,
   drawFlauschiAlbum,
@@ -125,7 +126,7 @@ import {
   drawMuellHaustuer, drawMuellTonne, istMuellTag, muellEinwurfStand, muellTagNr,
 } from "./muell";
 import {
-  NAPF_ORTE, TAGES_DAUERN, TAGES_PROBE, TAGES_ZEITEN, aufwachSekunde, drawEssTeller, drawNapfPaar, tageswerte,
+  NAPF_ORTE, TAGES_DAUERN, TAGES_PROBE, TAGES_ZEITEN, aufwachSekunde, drawEssTeller, drawGabel, drawNapfPaar, tageswerte,
   type NapfStand, type Tageswerte,
 } from "./tagesroutine";
 import { NikolausBesuch, zeichneNikolausSpur, type NikolausStand } from "./nikolaus-besuch";
@@ -186,6 +187,8 @@ const DEKO_EINBLENDUNG_START = 0.35;
 
 /** So lange steht die Meldung "Neu im Haus: ..." auf der Buehne. */
 const AUSBAU_MELDUNG_DAUER = 5.2;
+/** So lange steht der eingeblendete Teleflauschi-Gegenstand mittig, falls er nicht vorher weggeklickt wird. */
+const FREI_BANNER_DAUER = 7;
 /** Der Lieferfrosch bringt den Adventskalender 15 s nach dem eingerichteten Haus. */
 const KALENDER_NACH_EINZUG = 15;
 /**
@@ -211,6 +214,7 @@ import { clipMusikzimmer, drawMusikzimmerEffects, drawMusikzimmer, drawMusiktuer
 import { klavierHaende, MusikzimmerAblauf } from "./gruselhaus/musikzimmer-ablauf";
 import { drawPixelText } from "./pixel";
 import { drawUfo, drawWeihnachtsschlitten, ufoTreffer, ufoZeileBei } from "./ufo";
+import { GESCHENK_FORM } from "./geschenk";
 import { fensterReif, rundReif } from "./reif";
 import { fensterKranz, rundFensterKranz } from "./fensterkranz";
 import {
@@ -231,6 +235,7 @@ export { ZIMMER_TAPETEN, type ZimmerTapete } from "./weihnachtshaus";
 export { esstischAdventskranz, wohnzimmerAdventskranz } from "./weihnachtshaus";
 export { drawHouse as zeichneHaus, atticCeil as dachschraege, wallBand as alteWand };
 import { PATCH_EINTRAEGE, PATCH_ZIP } from "./patch";
+import { LEERLAUF_AKTIONEN, LEERLAUF_ZEITEN, gewichteteWahl, idleAktion, zufaelligeIdleArt, zufallZwischen, type IdleArt } from "./leerlauf";
 import {
   BIO_BAD, badezimmerStationen, drawBioBadAfter, drawBioBadBefore,
   drawBioBadStatic, drawBioBadWall, drawHazmatVlies, drawLabBrush, drawLabLockerOpen,
@@ -520,6 +525,36 @@ export function berlinNow(): Clock {
   } catch {
     const d = new Date();
     return { hour: d.getHours(), min: d.getMinutes(), sec: d.getSeconds(), day: d.getDate(), month: d.getMonth() + 1, year: d.getFullYear() };
+  }
+}
+
+/**
+ * Startbild der Startseite: derselbe Hauszeichner wie im Spiel, im Zustand
+ * „frisch eingerichtet, ohne Deko“ (Adventshaus, kein Türchen offen, keine
+ * Lieferung, kein Schmuck). Ohne Luni, ohne Steine, ohne Schrift im Bild.
+ */
+export function zeichneAdventshausStartbild(c: C, himmel: HTMLCanvasElement, stunde: number) {
+  const hc = himmel.getContext("2d");
+  if (!hc) return;
+  hc.setTransform(1, 0, 0, 1, 0, 0);
+  hc.clearRect(0, 0, W, H);
+  drawSkyLayer(hc, stunde);
+  c.drawImage(himmel, 0, 0, W, H);
+  c.save();
+  // Ohne Schrift im Bild: Hausschilder (z. B. „WC“) werden hier nicht gezeichnet.
+  const textMalen = c.fillText, textUmriss = c.strokeText;
+  c.fillText = () => {};
+  c.strokeText = () => {};
+  try {
+    drawHouse(
+      c, himmel, { open: 0 }, false, null, false,
+      { kanne: true, tasse: true, fill: 0 },
+      false, false, false, null, true, false,
+    );
+  } finally {
+    c.fillText = textMalen;
+    c.strokeText = textUmriss;
+    c.restore();
   }
 }
 
@@ -953,6 +988,9 @@ function stairPos(s: Stair, t: number): Pt {
 }
 
 /* ------------------------------ Lichtquellen --------------------------- */
+
+/** Das warme Zusatzlicht der Lampen wird gedämpft, damit Luni im Schein nicht überbelichtet wird. */
+const LAMPEN_LICHT_DAEMPFUNG = 0.5;
 
 const LAMPS: { x: number; y: number; r: number; kueche?: boolean }[] = [
   { x: 163, y: 365, r: 100 }, // Wohnzimmerlampe: halbiertes Kabel, über der Haustür
@@ -3938,6 +3976,8 @@ export interface HouseOptions {
    * Das Haus kennt keinen DOM-Code – das Umschalten passiert in der GUI-Schicht.
    */
   onStart?: () => void;
+  /** Verschenk-Ansicht innerhalb derselben Datei (ohne UFO, Probe- und Entwicklungssteine). */
+  geschenk?: boolean;
 }
 
 function drawProp(c: C, kind: Prop, x: number, y: number, face: 1 | -1) {
@@ -4096,6 +4136,9 @@ export class House {
     this.dekoWartend = [];
     this.dekoWartezeit = 0;
     this.dekoLaeuft = false;
+    this.freiPending = [];
+    this.freiBanner = null;
+    this.freiBannerT = 0;
     this.neuGlitzer.clear();
     saveJson(this.neuGlitzerSchluessel, []);
     this.ausbauNeu();
@@ -4152,6 +4195,11 @@ export class House {
   private dekoLaeuft = false;
   /** Frisch freigeschaltete Interaktionsgegenstände, die noch angeklickt werden müssen. */
   private neuGlitzer = new Set<string>();
+  /** Namen der Türchen-Freischaltungen, die während der Großansicht dazukamen. */
+  private freiPending: string[] = [];
+  /** Zentrierte Anzeige nach dem Schließen der Großansicht; verschwindet nach 7 s oder beim Anklicken. */
+  private freiBanner: string[] | null = null;
+  private freiBannerT = 0;
   /** Vorschau-Stufe aus dem Hash ("#adventshaus/12"), null = echter Stand. */
   private ausbauVorschau: number | null = null;
   /** Meldung "Neu im Haus: ..." mit Restlaufzeit in Sekunden. */
@@ -4624,6 +4672,10 @@ export class House {
   private ausbauNachTuerchen(tag: number) {
     if (this.welt !== "adventshaus") return;
     this.ausbauNeu(false);
+    // Für die Anzeige nach dem Schließen zählen nur die Gegenstände des Teleflauschis.
+    for (const ding of FLAUSCHI_DINGE) {
+      if (ding.tuer === tag) (this.freiPending ??= []).push(ding.label);
+    }
     const stufe = stufeZu(tag);
     if (!stufe) return;
     this.dekoEinreihen(tag, stufe.titel);
@@ -4680,7 +4732,7 @@ export class House {
       this.neuGlitzer = new Set();
       return;
     }
-    const erlaubt = new Set<string>(Object.values(NEU_GLITZER_JE_SCHALTER).flat());
+    const erlaubt = new Set<string>([...Object.values(NEU_GLITZER_JE_SCHALTER).flat(), "adventskalender"]);
     const roh = loadJson<unknown>(this.neuGlitzerSchluessel);
     this.neuGlitzer = new Set(
       Array.isArray(roh) ? roh.filter((id): id is string => typeof id === "string" && erlaubt.has(id)) : [],
@@ -4797,7 +4849,7 @@ export class House {
 
   /** Steinreihe samt Klickzielen neu aufbauen (der Ausbau aendert sie zur Laufzeit). */
   private steineSetzen() {
-    this.steine = steinSlots(this.welt).filter((sl) => this.steinFrei(sl));
+    this.steine = steinSlots(this.welt, this.geschenkModus ?? GESCHENK_FORM).filter((sl) => this.steinFrei(sl));
     this.steinStationen = this.steine.map((sl) => sl.aktion === "nikolaus" ? NIKOLAUSRUF : sl.aktion === "abend" ? BETTRUF : sl.aktion === "abendEZ" ? EZ_BETTRUF
       : sl.aktion === "aufsteh" ? AUFSTEHRUF : sl.aktion === "aufstehEZ" ? EZ_AUFSTEHRUF
       : sl.aktion === "kaffee" ? KAFFEERUF : sl.aktion === "kaffeeEZ" ? EZ_KAFFEERUF
@@ -4851,6 +4903,68 @@ export class House {
   }
 
   /** Kurze Einblendung nach einem Tuerchen: was neu im Haus ist (Stil der Hovertexte). */
+  /**
+   * Zentrierte Anzeige nach der Großansicht: nur die Namen der neu
+   * freigeschalteten Teleflauschi-Gegenstände, ohne Erklärung. Verschwindet
+   * nach 7 Sekunden automatisch oder sofort beim Wegklicken.
+   */
+  private drawFreiBanner(c: C) {
+    if (this.welt !== "adventshaus" || !this.freiBanner?.length) return;
+    c.save();
+    c.font = HOVER_SCHRIFT;
+    // Zeilen im fernseh- und Wii-sicheren Bereich (<= 720 px) umbrechen.
+    const maxW = 720;
+    const zeilen: string[] = [];
+    let aktuell = "";
+    for (const name of this.freiBanner) {
+      const probe = aktuell ? `${aktuell} · ${name}` : name;
+      if (aktuell && Math.ceil(c.measureText(probe).width) + 16 > maxW) {
+        zeilen.push(aktuell);
+        aktuell = name;
+      } else {
+        aktuell = probe;
+      }
+    }
+    if (aktuell) zeilen.push(aktuell);
+    const gesamtH = zeilen.length * 20 + (zeilen.length - 1) * 4;
+    let y = Math.round(H / 2 - gesamtH / 2);
+    for (const text of zeilen) {
+      const w = Math.ceil(c.measureText(text).width) + 16;
+      const x = Math.round(W / 2 - w / 2);
+      c.fillStyle = "rgba(8,20,26,.88)";
+      c.beginPath();
+      c.roundRect(x, y, w, 20, 5);
+      c.fill();
+      c.fillStyle = "#eef7f2";
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.fillText(text, x + 8, y + 10.5);
+      y += 24;
+    }
+    c.restore();
+  }
+
+  /** Wegklicken der zentrierten Anzeige. Liefert true, wenn etwas weggeklickt wurde. */
+  private freiBannerWeg(): boolean {
+    if (!this.freiBanner) return false;
+    this.freiBanner = null;
+    this.freiBannerT = 0;
+    this.dirty = true;
+    sfx.ui();
+    return true;
+  }
+
+  /** Zählt die Anzeigedauer des zentrierten Item-Texts herunter und blendet ihn nach 7 s aus. */
+  private updateFreiBanner(dt: number) {
+    if (!this.freiBanner || this.adventFullscreen) return;
+    if (this.freiBannerT <= 0) return;
+    this.freiBannerT = Math.max(0, this.freiBannerT - dt);
+    if (this.freiBannerT === 0) {
+      this.freiBanner = null;
+      this.dirty = true;
+    }
+  }
+
   private drawAusbauMeldung(c: C) {
     if (this.welt !== "adventshaus" || !this.ausbauMeldung || this.ausbauMeldungT <= 0) return;
     const rest = this.ausbauMeldungT;
@@ -5119,6 +5233,12 @@ export class House {
   private onUfo: ((datei: string) => void) | null = null;
   /** UFO-Menü oben rechts offen (Patch-Dateien) */
   private ufoOffen = false;
+  /** Pro Instanz: Verschenk-Ansicht oder Arbeitsansicht (Standard: GESCHENK_FORM). */
+  private readonly geschenkModus: boolean;
+  /** In der Geschenkform gibt es kein UFO und keinen Weihnachtsschlitten. */
+  private get ufoAktiv(): boolean { return !(this.geschenkModus ?? GESCHENK_FORM); }
+  /** Einzug-Probestein (Tag 1) gibt es nur außerhalb der Geschenkform. */
+  private get tag1Aktiv(): boolean { return !(this.geschenkModus ?? GESCHENK_FORM) && this.welt === "adventshaus"; }
 
   /** UFO/Schlitten öffnet oder schließt sein sichtbares Patch-Menü. */
   private ufoUmschalten() {
@@ -5266,6 +5386,14 @@ export class House {
   /** Essen vor dem Fernseher: Rest auf dem Teller (1 = voll, 0 = leer). */
   private tagEssen = false;
   private essenT = 0;
+  /** Leerlauf: Lunis eigene kleine Beschäftigung in den Leerzeiten (Weg, dann Aufenthalt). */
+  private leerlauf: { phase: "weg" | "aktion"; id: string; t: number; dauer: number; eigen: boolean } | null = null;
+  /** Sekunden bis zur nächsten Leerlauf-Entscheidung. */
+  private leerlaufWarte = zufallZwischen(LEERLAUF_ZEITEN.anlauf);
+  /** Nach einem Spielerbefehl ruht der Leerlauf so lange (Sekunden). */
+  private leerlaufPause = 0;
+  /** Laufende Idle-Animation am Ort (vom Stein oder aus dem Leerlauf). */
+  private idleAnim: { art: IdleArt; t: number; dauer: number; gedreht: boolean } | null = null;
   /** Füllstand Futter je Hund; Wasser bleibt immer voll. */
   private napfFutter: NapfStand = { odin: 0, apollo: 0 };
   private napfT = 0;
@@ -5520,6 +5648,7 @@ export class House {
     this.addc = this.ctx2(this.add);
     this.fixedClock = opts.clock ?? null;
     this.welt = opts.welt ?? "normal";
+    this.geschenkModus = opts.geschenk ?? GESCHENK_FORM;
     this.ausbauVorschau = typeof opts.ausbauVorschau === "number" ? opts.ausbauVorschau : null;
     this.startElapsed = 0;
     // Adventshaus: Ausbaustand frueh laden, damit schon der Aufbau weiss, was im Haus ist.
@@ -5729,7 +5858,7 @@ export class House {
 
   /** Maus/Touch/Zeiger plus synthetische Klicks: jeder Weg startet denselben Einzug. */
   private onEinzugClick = (e: MouseEvent) => {
-    if (this.welt !== "adventshaus" || this.tvZoom || this.adventFullscreen || this.ufoOffen) return;
+    if (!this.tag1Aktiv || this.tvZoom || this.adventFullscreen || this.ufoOffen) return;
     const [x, y] = this.toWorld(e), [sx, sy, sw, sh] = TAG1_STEIN.hit;
     if (x < sx || x > sx + sw || y < sy || y > sy + sh) return;
     const jetzt = performance.now();
@@ -5893,7 +6022,7 @@ export class House {
 
   /** Wechselstein unter dem Zeiger (nur die Steine der eigenen Welt). */
   private steinUnter(x: number, y: number): Station | null {
-    if (this.welt === "adventshaus") {
+    if (this.tag1Aktiv) {
       const [sx, sy, sw, sh] = TAG1_STEIN.hit;
       if (x >= sx && x <= sx + sw && y >= sy && y <= sy + sh) return TAG1_RUF;
     }
@@ -5916,6 +6045,11 @@ export class House {
     if (sl.aktion === "kochPfanne") { this.command(KOCH_PFANNE_RUF.id); return; }
     if (sl.aktion === "kochTopf") { this.command(KOCH_TOPF_RUF.id); return; }
     if (sl.aktion === "kochPizza") { this.command(KOCH_PIZZA_RUF.id); return; }
+    if (sl.aktion === "idleUhr" || sl.aktion === "idleUmschauen" || sl.aktion === "idleGaehnen") {
+      // Idle-Steine: die jeweilige Animation sofort am aktuellen Standort zeigen.
+      this.idleStart(sl.aktion === "idleUhr" ? "uhrBlick" : sl.aktion === "idleUmschauen" ? "umschauen" : "gaehnen", true);
+      return;
+    }
     if (sl.tv) { this.tvSendungStarten(sl.tv); return; }
     if (sl.raum) { this.raumRenoStart(sl.raum); return; }
     if (sl.aktion === "nikolaus") {
@@ -6040,6 +6174,10 @@ export class House {
         this.kalenderGeliefert = true;
         this.kalenderWarte = 0;
         saveJson(KALENDER_SCHLUESSEL, "geliefert");
+        // Der neue Kalender glitzert, bis er zum ersten Mal angeklickt wird.
+        this.neuGlitzer = this.neuGlitzer ?? new Set<string>();
+        this.neuGlitzer.add("adventskalender");
+        saveJson(this.neuGlitzerSchluessel, [...this.neuGlitzer]);
         this.ausbauMeldung = "Neu im Haus: Adventskalender";
         this.ausbauMeldungT = AUSBAU_MELDUNG_DAUER;
         this.dirty = true;
@@ -6172,8 +6310,10 @@ export class House {
     queueMicrotask(() => { this.nutzerEingabe = false; });
     this.stationFokus = null;
     sfx.ensure();
+    // Die Anzeige nach dem Kalender wird mit dem ersten Klick weggeklickt – nichts sonst.
+    if (this.freiBannerWeg()) return;
     const [x, y] = this.toWorld(e);
-    if (this.welt === "adventshaus" && !this.tvZoom && !this.adventFullscreen && !this.ufoOffen) {
+    if (this.tag1Aktiv && !this.tvZoom && !this.adventFullscreen && !this.ufoOffen) {
       const [sx, sy, sw, sh] = TAG1_STEIN.hit;
       if (x >= sx && x <= sx + sw && y >= sy && y <= sy + sh) { this.einzugKlickAt = performance.now(); this.tag1Start(); return; }
     }
@@ -6193,7 +6333,7 @@ export class House {
       sfx.ui();
       return;
     }
-    if (ufoTreffer(x, y)) {
+    if (this.ufoAktiv && ufoTreffer(x, y)) {
       // Erst sichtbar öffnen: Das Menü zeigt das aktuelle Archiv dieser Sitzung.
       // Geladen wird erst nach Auswahl einer Zeile.
       this.ufoUmschalten();
@@ -6249,7 +6389,7 @@ export class House {
     if (e.pointerType === "touch") return;
     this.stationFokus = null;
     const [x, y] = this.toWorld(e);
-    if (this.welt === "adventshaus" && !this.tvZoom && !this.adventFullscreen && !this.ufoOffen) {
+    if (this.tag1Aktiv && !this.tvZoom && !this.adventFullscreen && !this.ufoOffen) {
       const [sx, sy, sw, sh] = TAG1_STEIN.hit;
       if (x >= sx && x <= sx + sw && y >= sy && y <= sy + sh) { this.hover = TAG1_RUF; this.canvas.style.cursor = "pointer"; return; }
     }
@@ -6285,7 +6425,7 @@ export class House {
       return;
     }
     this.ufoZeile = this.ufoOffen ? ufoZeileBei(x, y, PATCH_EINTRAEGE.length) : -1;
-    this.ufoHover = ufoTreffer(x, y);
+    this.ufoHover = this.ufoAktiv && ufoTreffer(x, y);
     const ufoAktiv = this.ufoHover || this.ufoZeile >= 0;
     if (ufoAktiv) {
       this.hover = null;
@@ -6328,6 +6468,13 @@ export class House {
     if (this.welt === "adventshaus" && this.einzug.aktiv && !this.kIntern) return;
     // Herkunft des Befehls: Spieler = er kümmert sich um die Türen, sonst sie selbst.
     this.tuerAuftrag = this.nutzerEingabe && !this.kIntern;
+    // Jeder Befehl beendet eine laufende Idle-Pose. Ein Spielerbefehl beendet
+    // außerdem den Leerlauf und hält ihn eine Weile an (Zuschauen hat Vorrang).
+    this.idleAnim = null;
+    if (this.nutzerEingabe && !this.kIntern) {
+      this.leerlauf = null;
+      this.leerlaufPause = LEERLAUF_ZEITEN.pauseNachEingabe;
+    }
     const raumAuftrag = RAUM_STATION_ID[id];
     if (raumAuftrag) { this.raumRenoStart(raumAuftrag); return; }
     if (this.nutzerEingabe && (this.raumRenoAktiv.size || this.muellArbeit) && !id.startsWith("reno_") && !id.startsWith("muell_")) {
@@ -7851,10 +7998,12 @@ export class House {
     this.updateTVAudio();
     this.updateHarvest(dt);
     this.updateTvRoutine(dt);
+    this.updateLeerlauf(dt);
     this.updateRaumReno(dt);
     this.updateMuell(dt);
     this.updateAdventPost();
     this.updateDekoEinblendung(dt);
+    this.updateFreiBanner(dt);
     this.updateKranz(dt);
     if (this.welt === "adventshaus" && this.einzug.phase === "geschenk" && this.kranzAufTisch) {
       this.einzug.geschenkFertig(); saveJson(EINZUG_SCHLUESSEL, this.einzug.stand());
@@ -8254,6 +8403,7 @@ export class House {
         luniRauchen: raucht,
         rauchNeu,
         onWuff: (tief) => sfx.wuff(tief),
+        onBellen: (id) => sfx.hundebell(id),
         // Kaffeeautomat: erst wenn er vibriert, fangen die Hunde an zu bellen und rennen hin.
         automatAn: this.automatHaus ? automatVibriert(this.automat) : this.kaffee.laeuft,
         automatOrt: { floor: 1, x: this.automatHaus ? AUTOMAT_X + 9 : 672 },
@@ -9622,8 +9772,8 @@ export class House {
     if (this.welt === "gruesel" && GRUSELRAEUME.musikzimmer) {
       drawMusikzimmer(this.bgc, atticCeil);
     }
-    // Linkes 6-Platz-Kiesfeld (im normalen Haus und im Adventshaus).
-    drawKiesFeld(this.bgc);
+    // Linkes Kiesfeld samt Stein-Mulden nur zeichnen, wenn dort auch Steine liegen (entfällt in der Geschenkform).
+    if (this.steine.some((sl) => sl.kies)) drawKiesFeld(this.bgc);
     // Wechselsteine: jede Welt zeigt die Steine der anderen Welten.
     // Der Einzug-Stein wird vorn gezeichnet, damit keine Haus- oder Planeebene ihn verdeckt.
     for (const sl of this.steine) if (sl.art !== "tag1") drawStein(this.bgc, sl.art, 0, sl.x, sl.y);
@@ -9981,6 +10131,7 @@ export class House {
       ctx.globalCompositeOperation = "multiply";
       ctx.drawImage(this.mul, 0, 0);
       ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = LAMPEN_LICHT_DAEMPFUNG;
       ctx.drawImage(this.add, 0, 0);
       ctx.restore();
       // Lichtbogen im Gaming-Fenster entfaltet nachts seine beste warmweiße Wirkung.
@@ -10017,8 +10168,10 @@ export class House {
     if (this.postWelt) this.post.drawOverlay(ctx, this.night);
     drawWetterStation(ctx, this.wetter, this.wetterAdd, this.wetterHover, this.wetterOffen, this.wetterSichtbar);
     this.drawNeuGlitzer(ctx);
-    if (this.welt === "adventshaus") drawStein(ctx, "tag1", this.elapsed, TAG1_STEIN.x, TAG1_STEIN.y);
-    if (this.festlich) {
+    if (this.tag1Aktiv) drawStein(ctx, "tag1", this.elapsed, TAG1_STEIN.x, TAG1_STEIN.y);
+    if (!this.ufoAktiv) {
+      // Geschenkform: kein UFO und kein Weihnachtsschlitten.
+    } else if (this.festlich) {
       drawWeihnachtsschlitten(ctx, this.elapsed, this.ufoOffen, this.ufoOffen ? this.ufoZeile : -1, PATCH_EINTRAEGE, this.ufoHover);
     } else {
       drawUfo(ctx, this.elapsed, this.ufoOffen, this.ufoOffen ? this.ufoZeile : -1, PATCH_EINTRAEGE, this.ufoHover);
@@ -10026,6 +10179,7 @@ export class House {
     this.drawStationFokus(ctx);
     this.drawHoverLabel(ctx);
     this.drawAusbauMeldung(ctx);
+    this.drawFreiBanner(ctx);
     if (this.tvZoom) this.drawTvFullscreen(ctx);
     if (this.adventFullscreen || this.adventZoomT > 0) this.drawAdventskalender(ctx);
   }
@@ -11141,7 +11295,7 @@ export class House {
     }
     if (this.tagEssen) {
       const rest = clamp(1 - this.essenT / Math.max(1, this.tagDauer), 0, 1);
-      drawEssTeller(c, COUCHTISCH.x + COUCHTISCH.w / 2, FE - COUCHTISCH.h - 1, rest);
+      drawEssTeller(c, COUCHTISCH.x + COUCHTISCH.w - 9, FE - COUCHTISCH.h - 1, rest);
     }
     // Beim Füllen rieselt das Futter von der Hand in die Näpfe.
     if (this.napfT > 0.02 && this.napfT < 1) {
@@ -11658,6 +11812,11 @@ export class House {
     const ziel = e.target as HTMLElement | null;
     if (ziel !== this.canvas && ziel?.closest?.("input, textarea, select, button, a, [contenteditable='true']")) return;
     sfx.ensure();
+    if (this.freiBanner && ["Enter", "Space", "Escape"].includes(e.code)) {
+      e.preventDefault();
+      this.freiBannerWeg();
+      return;
+    }
     if (e.code === "KeyM") this.musikzimmer?.unlock();
     if (this.adventFullscreen) {
       // Der Weihnachtsgruß wird mit Enter, Leertaste oder Esc weggeklickt.
@@ -11992,6 +12151,9 @@ export class House {
   /** Startet einen Termin der Tagesroutine (Probe über den Aufsteh-Stein). */
   private tagStart(was: TagTermin, probe: boolean) {
     if (!this.abendHaus) return;
+    // Termine haben Vorrang: Leerlauf und Idle-Pose enden sofort.
+    this.leerlauf = null;
+    this.idleAnim = null;
     this.tagAktiv = true;
     this.tagProbe = probe;
     this.tagWas = was;
@@ -12139,6 +12301,7 @@ export class House {
    * greift, auch mitten im Abend, unter der Dusche oder beim Kaffee.
    */
   private laufendesBeenden() {
+    this.leerlauf = null; this.idleAnim = null;
     if (this.kAblauf) this.kaffeeAbbrechen();
     if (this.tagAktiv) this.tagBeenden();
     this.bedWach = null; this.bedWachT = 0; this.bedWachDanach = null;
@@ -12245,6 +12408,143 @@ export class House {
       this.rauchNaechste = sek + plan.rauchAbstand;
       this.tagStart("rauch", false);
     }
+  }
+
+  /* ============================ Leerlauf ================================= */
+
+  /** Leerlauf gibt es dort, wo auch die Tagesroutine läuft (normales, Weihnachts- und Adventshaus). */
+  private get leerlaufHaus(): boolean {
+    return this.abendHaus;
+  }
+
+  /** Darf Luni gerade von sich aus etwas anfangen? */
+  private leerlaufMoeglich(): boolean {
+    if (!this.leerlaufHaus) return false;
+    if (this.welt === "adventshaus" && (this.einzug.phase !== "fertig" || this.einzugLeer)) return false;
+    if (this.tvZoom || this.adventFullscreen || this.ufoOffen) return false;
+    if (this.asleep || this.sleepPhase || this.lieDown || this.bedWach || this.bedEinstieg || this.wakeT > 0) return false;
+    if (this.abendAktiv || this.abendWartet || this.tagAktiv || this.kAblauf || this.shPhase || this.zahnMorgen) return false;
+    if (this.nikolaus.aktiv || this.post.anDerTuer || this.luniTraegtPaket || this.kranzJob) return false;
+    if (this.raumRenoAktiv.size || this.muellArbeit || this.renoWarteschlange.length) return false;
+    if (this.cur || this.pending || this.path.length || this.chain.length) return false;
+    if (this.handy || this.holding || this.smoking || this.standing || this.ashMove || this.lightT !== null) return false;
+    if (this.golPhase || this.flauschiPhase || this.saxPhase || this.plattenPhase || this.singPhase || this.klavierOutro) return false;
+    if (this.petHund || this.rufHund) return false;
+    return this.tagesFrei();
+  }
+
+  /** Läuft der eigene Ablauf einer Station (Instrument, Streicheln) noch? */
+  private laeuftEigen(id: string): boolean {
+    switch (id) {
+      case "klavier": return this.activity?.id === "klavier" || !!this.klavierOutro || this.klavierSitzt;
+      case "saxophon": return !!this.saxPhase || this.activity?.id === "saxophon";
+      case "platten": return !!this.plattenPhase || this.activity?.id === "platten";
+      case "mikrofon": return !!this.singPhase || this.activity?.id === "mikrofon";
+      case "odin":
+      case "apollo":
+        return this.petHund === id || this.rufHund === id || this.pending?.id === id || this.activity?.id === id || this.activity?.id === "hund_ruf";
+      default: return false;
+    }
+  }
+
+  /** Idle-Pose am Ort starten (Stein = sofort, auch mitten in etwas anderem). */
+  private idleStart(art: IdleArt, probe: boolean) {
+    if (probe) {
+      // Der Stein greift immer: sie steht auf bzw. hört auf, was sie gerade tut.
+      this.laufendesBeenden();
+      if (this.asleep) this.aufwachen();
+      if (this.lf === 2 && Math.abs(this.lx - BETT_STAND_X) < 1) this.lface = 1;
+    }
+    this.idleAnim = { art, t: 0, dauer: idleAktion(art).dauer, gedreht: false };
+    this.dirty = true;
+  }
+
+  /** Zufälliger Laufpunkt in einem anderen Stockwerk (Spaziergang). */
+  private spaziergangZiel(): Station {
+    const etagen = [0, 1, 2, 3].filter((f) => f !== this.lf);
+    const floor = etagen[Math.floor(Math.random() * etagen.length)] ?? 1;
+    const [a, b] = RANGE[floor];
+    // Nicht zu nah an den Rändern (Treppen, Türen), damit sie frei steht.
+    const x = a + 30 + Math.random() * Math.max(10, b - a - 60);
+    return { id: "laufziel", label: "", floor, x, face: x < this.lx ? -1 : 1, state: "idle", expr: "happy", hits: [] };
+  }
+
+  /** Eine Leerlauf-Entscheidung: stehen bleiben (Idle) oder durchs Haus gehen. */
+  private leerlaufEntscheiden() {
+    this.leerlaufWarte = zufallZwischen(LEERLAUF_ZEITEN.warten);
+    if (Math.random() < LEERLAUF_ZEITEN.idleAnteil) {
+      // Sitzt sie, steht sie dafür zuerst auf.
+      if (this.activity && this.activity.state !== "idle") this.finishActivity();
+      this.idleStart(zufaelligeIdleArt(), false);
+      return;
+    }
+    const frei = LEERLAUF_AKTIONEN.filter((a) => {
+      if (a.id === "spaziergang") return true;
+      if (a.id === "odin" || a.id === "apollo") {
+        if (!this.istNormalHaus) return false;
+        const h = this.hunde.get(a.id);
+        return !h.weggelaufen && !h.renntWeg && !this.hunde.istImGarten(a.id);
+      }
+      if (this.musikzimmer && (a.id === "saxophon" || a.id === "platten")) return false;
+      if (a.id === "mikrofon" && !this.istNormalHaus) return false;
+      if (!this.stations.some((st) => st.id === a.id)) return false;
+      if (this.activity?.id === a.id) return false;
+      return this.stationFrei(a.id);
+    });
+    const wahl = gewichteteWahl(frei);
+    if (!wahl) return;
+    const dauer = wahl.dauer ? zufallZwischen(wahl.dauer) : 0;
+    this.leerlauf = { phase: "weg", id: wahl.id, t: 0, dauer, eigen: !!wahl.eigen };
+    if (wahl.id === "spaziergang") this.command(this.spaziergangZiel());
+    else this.command(wahl.id);
+    // Kam der Befehl nicht an (keine Bewegung, keine Aktion), gilt die Entscheidung als verbraucht.
+    if (!this.cur && !this.pending && !this.path.length && this.activity?.id !== wahl.id && !this.laeuftEigen(wahl.id)) {
+      this.leerlauf = null;
+    }
+  }
+
+  /** Idle-Pose weiterzählen, Leerlauf-Aufenthalt beenden, neue Entscheidung treffen. */
+  private updateLeerlauf(dt: number) {
+    if (this.leerlaufPause > 0) this.leerlaufPause = Math.max(0, this.leerlaufPause - dt);
+    const ia = this.idleAnim;
+    if (ia) {
+      ia.t += dt;
+      // Umschauen: in der Mitte dreht sie sich einmal um und schaut auf der anderen Seite weiter.
+      if (ia.art === "umschauen" && !ia.gedreht && ia.t >= ia.dauer * 0.5) {
+        ia.gedreht = true;
+        this.lface = this.lface === 1 ? -1 : 1;
+      }
+      if (ia.t >= ia.dauer) this.idleAnim = null;
+      return;
+    }
+    const l = this.leerlauf;
+    if (l) {
+      // Termin, Abend, Spieler oder Schlaf haben übernommen: Leerlauf still beenden.
+      if (!this.leerlaufHaus || this.tagAktiv || this.abendAktiv || this.abendWartet || this.kAblauf || this.asleep || this.leerlaufPause > 0) {
+        this.leerlauf = null;
+        return;
+      }
+      if (l.phase === "weg") {
+        if (this.cur || this.pending || this.path.length) return;
+        const angekommen = l.id === "spaziergang" || this.activity?.id === l.id || (l.eigen && this.laeuftEigen(l.id));
+        if (!angekommen) { this.leerlauf = null; return; }
+        l.phase = "aktion";
+        l.t = 0;
+        return;
+      }
+      l.t += dt;
+      const fertig = l.eigen
+        ? (l.t > 1.5 && !this.laeuftEigen(l.id)) || l.t >= LEERLAUF_ZEITEN.eigenMax
+        : l.t >= l.dauer;
+      if (!fertig) return;
+      if (this.activity && this.activity.id === l.id && !this.cur) this.finishActivity();
+      this.leerlauf = null;
+      return;
+    }
+    if (this.leerlaufPause > 0 || !this.leerlaufMoeglich()) return;
+    this.leerlaufWarte -= dt;
+    if (this.leerlaufWarte > 0) return;
+    this.leerlaufEntscheiden();
   }
 
   /* ======================= Kaffee mit der Senseo ========================= */
@@ -15554,6 +15854,13 @@ export class House {
         this.renoWarteschlangeStarten();
         // Und erst jetzt die neuen Deko-Stücke – bei mehreren Türchen nacheinander.
         this.dekoWarteschlangeStarten();
+        // Zentrierte Anzeige mit den Namen der neuen Freischaltungen (7 s oder bis zum Wegklicken).
+        if (this.freiPending?.length) {
+          this.freiBanner = [...this.freiPending];
+          this.freiBannerT = FREI_BANNER_DAUER;
+          this.freiPending = [];
+          this.dirty = true;
+        }
       }
     }
   }
@@ -16119,6 +16426,16 @@ export class House {
 
     // Pose-Phase für Aschenbecher und Einpacken
     let posePhase = 0;
+    // Idle-Pose am Ort (Stein oder Leerlauf): nur im Stehen, nie auf der Treppe.
+    const idle = !a && this.idleAnim && (!st || st.state === "idle") ? this.idleAnim : null;
+    let idleGaze = 0;
+    if (idle) {
+      state = idle.art;
+      posePhase = clamp(idle.t / idle.dauer, 0, 1);
+      if (idle.art === "uhrBlick") expr = posePhase > 0.3 && posePhase < 0.75 ? "focus" : "neutral";
+      else if (idle.art === "umschauen") { expr = "neutral"; idleGaze = Math.sin(posePhase * Math.PI * 4); }
+      else expr = posePhase > 0.25 && posePhase < 0.7 ? "yawn" : posePhase >= 0.7 ? "tired" : "neutral";
+    }
 
     // Am Aschenbecher steht sie auf und tritt neben den Tisch, damit der
     // Arm kurz bleibt. WICHTIG: erst wenn sie am Tisch angekommen ist
@@ -16723,6 +17040,28 @@ export class House {
       handElbow = 1;
       handElbow2 = 1;
     }
+    // Mittagessen auf dem Sofa: die Gabel pendelt vom Teller zum Mund, dazwischen kaut sie.
+    let gabel: { winkel: number; bissen: number } | null = null;
+    if (this.tagEssen && st?.id === "sofa" && !a && this.essenT > 0) {
+      const P = this.tagProbe ? 1.6 : 4.2;
+      const q = (this.essenT % P) / P;
+      const w = (v: number) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
+      const teller: Pt = [COUCHTISCH.x + COUCHTISCH.w - 9, FE - COUCHTISCH.h - 3];
+      const mund: Pt = [x + face * SITZ_MUND[0] * LUNI_SCALE, y + yOff + (SITZ_MUND[1] + SITZ_HUB) * LUNI_SCALE];
+      const schoss: Pt = [x + face * 9 * LUNI_SCALE, y + yOff - 21 * LUNI_SCALE];
+      let von: Pt = schoss, nach: Pt = teller, e = 0, bissen = 0, amMund = false;
+      if (q < 0.22) { von = schoss; nach = teller; e = w(q / 0.22); }
+      else if (q < 0.36) { von = teller; nach = teller; e = 1; bissen = w((q - 0.22) / 0.14); }
+      else if (q < 0.6) { von = teller; nach = mund; e = w((q - 0.36) / 0.24); bissen = 1; }
+      else if (q < 0.8) { von = mund; nach = mund; e = 1; bissen = 1 - w((q - 0.6) / 0.08); amMund = true; }
+      else { von = mund; nach = schoss; e = w((q - 0.8) / 0.2); }
+      saxHand = [lerp(von[0], nach[0], e), lerp(von[1], nach[1], e)];
+      handElbow = 1;
+      const dx = (amMund || (q >= 0.36 && q < 0.8) ? mund[0] : teller[0]) - saxHand[0];
+      const dy = (amMund || (q >= 0.36 && q < 0.8) ? mund[1] : teller[1]) - saxHand[1];
+      gabel = { winkel: Math.atan2(dy, dx), bissen };
+      expr = amMund || (q >= 0.8 && q < 0.95) ? "essen" : "happy";
+    }
     // Knie an den Glastisch gestoßen: genervt, Hand ans Knie
     if (this.stossT > 0) {
       expr = "annoyed";
@@ -16846,7 +17185,7 @@ export class House {
       hairAside,
       pianoSeat: pianoPose,
       headShake: sargShake ? sargShake : this.pianoRefusal > 0 ? Math.sin((.9 - this.pianoRefusal) * 21) * Math.sin(Math.PI * this.pianoRefusal / .9) : 0,
-      gaze: this.pianoEscape ? 1 : 0,
+      gaze: this.pianoEscape ? 1 : idleGaze,
       footTap: saxFootTap,
       sway: saxSway,
       handTarget: saxHand,
@@ -16904,6 +17243,7 @@ export class House {
     if (this.sockenInHand && !this.sockenBett) this.drawSockenInHand(c, saxHands.front);
     // Kaffee, Tank, Pad, Dose, Milch oder Teekanne in der Hand (in Rückenansicht bereits vor drawLuni gezeichnet).
     if (!thekeHinten) this.drawKaffeeInHand(c, saxHands.front, saxHands.rear, face);
+    if (gabel) drawGabel(c, saxHands.front[0], saxHands.front[1], gabel.winkel, gabel.bissen);
     if (!thekeHinten) this.drawLinsenInHand(c, saxHands.front, saxHands.rear);
     if (!thekeHinten) this.drawKochInHand(c, saxHands.front, saxHands.rear);
     // Unter der Dusche: Shampoo oder Duschgel in der Hand (greifen, auftragen, zurückstellen).
