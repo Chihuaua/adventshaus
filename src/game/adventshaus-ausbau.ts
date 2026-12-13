@@ -32,9 +32,12 @@ export const ADVENTSHAUS_HASH = "#adventshaus";
 export const AUSBAU_VORSCHAU_TUERCHEN = 0;
 
 /**
- * Teststand: Die Türchen sind noch NICHT an das Datum gebunden – alle 24
- * lassen sich sofort öffnen, damit sie geprüft werden können. Erst nach der
- * Fertigstellung auf true setzen; dann gilt wieder tuerchenFrei().
+ * Datumsbindung der Türchen – gilt ausschließlich für die Verschenk-Version.
+ * Die Arbeitsansicht (#adventshaus) ist dauerhaft nicht an den Tag gebunden,
+ * damit jede Stufe jederzeit geprüft werden kann.
+ * Teststand false: In der Verschenk-Version lassen sich ebenfalls alle 24
+ * Türchen sofort öffnen. Erst nach der Fertigstellung auf true setzen; dann
+ * gilt dort wieder tuerchenFrei().
  */
 export const ADVENT_TUERCHEN_DATUM = false;
 

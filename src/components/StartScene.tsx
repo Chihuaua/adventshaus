@@ -29,6 +29,7 @@ export default function StartScene() {
     himmel.height = H;
 
     const zeichnen = () => {
+      try {
       const r = cv.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = Math.max(1, Math.round(r.width * dpr));
@@ -40,6 +41,9 @@ export default function StartScene() {
       c.clearRect(0, 0, cv.width, cv.height);
       c.setTransform(skala, 0, 0, skala, ox, oy);
       zeichneAdventshausStartbild(c, himmel, berlinStunde());
+      } catch {
+        // Ohne Canvas bleibt die Startseite bedienbar – kein schwarzer Bildschirm.
+      }
     };
 
     zeichnen();

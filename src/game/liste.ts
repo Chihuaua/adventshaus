@@ -278,10 +278,10 @@ export const ZEITEREIGNISSE: readonly ZeitEreignis[] = [
     gruppe: "jaehrlich",
     zeit: "1.–24. Dezember",
     titel: "Türchen nach Datum",
-    was: "Jedes Türchen ist im Dezember ab seinem Tag geöffnet erlaubt. Verpasste Tage lassen sich nachholen, spätere Tage nie vorziehen.",
+    was: "In der Verschenk-Version ist jedes Türchen im Dezember ab seinem Tag geöffnet erlaubt. Verpasste Tage lassen sich nachholen, spätere Tage nie vorziehen. Die Arbeitsansicht bleibt dauerhaft ohne Datumsbindung.",
     bedingung: ADVENT_TUERCHEN_DATUM
-      ? "Aktuell aktiv: Die Datumsregel gilt im Adventshaus."
-      : "Aktuell Teststand: Alle 24 Türchen sind freigegeben. Die Datumsregel ist im Code vorbereitet, aber abgeschaltet.",
+      ? "Aktuell aktiv: Die Datumsregel gilt in der Verschenk-Version (#geschenk); die Arbeitsansicht bleibt offen."
+      : "Aktuell Teststand: Alle 24 Türchen sind freigegeben. Die Datumsregel ist im Code vorbereitet, gilt aber nur für die Verschenk-Version.",
     quelle: "src/game/adventshaus-ausbau.ts · tuerchenFrei",
   },
   {
@@ -422,7 +422,7 @@ export const LISTEN_KOPF = [
 ].join("\n");
 
 export const STATUS_TEXT = [
-  `Adventshaus-Türchen: ${ADVENT_TUERCHEN_DATUM ? "Datumsregel aktiv" : "Teststand – alle 24 freigegeben"}.`,
+  `Adventshaus-Türchen: ${ADVENT_TUERCHEN_DATUM ? "Datumsregel in der Verschenk-Version aktiv, Arbeitsansicht immer offen" : "Teststand – alle 24 freigegeben"}.`,
   `Kalendertafel: ${ADVENT_NACH_DATUM ? "Datumsregel aktiv" : "Teststand – alle 24 freigegeben"}.`,
   `Weihnachtliche Hausdekoration: ab Türchen ${DEKO_START_TUER}.`,
 ].join(" ");

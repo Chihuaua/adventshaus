@@ -128,6 +128,8 @@ export interface HausSnapshot {
   muellSaecke?: number;
   tonneVoll?: number;
   tonneTag?: number;
+  /** Renovierung: Fortschritt je Raum (0..1), noch laufende und bereits gefegte Räume, Dreck am Boden. */
+  reno?: { stand: Record<string, number>; aktiv: string[]; gefegt: string[]; dreck?: Record<string, number>; rand?: number };
 }
 
 const schluessel = (welt: WeltId) => `lcp1.welt.${welt}.v1`;

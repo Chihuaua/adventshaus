@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PATCH_DATEIEN, PATCH_TXT, PATCH_ZIP, type PatchDatei } from "@/game/patch";
+import { PATCH_DATEIEN, PATCH_HTML, PATCH_HTML_INHALT, PATCH_TXT, PATCH_ZIP, type PatchDatei } from "@/game/patch";
 import { zipErzeugen } from "@/game/zip";
 
 function herunterladen(bytes: Uint8Array | string, dateiname: string, mime: string) {
@@ -21,6 +21,15 @@ function herunterladen(bytes: Uint8Array | string, dateiname: string, mime: stri
 export function patchZipHerunterladen(dateiname = PATCH_ZIP) {
   if (!PATCH_DATEIEN.some((d: PatchDatei) => d.inhalt)) return;
   herunterladen(zipErzeugen(PATCH_DATEIEN), dateiname, "application/zip");
+}
+
+/**
+ * Die fertige Verschenk-Datei (HTML) dieser Sitzung herunterladen. Sie kommt direkt aus dem
+ * Menü-Inhalt (PATCH_HTML_INHALT) und stammt damit immer aus demselben Lauf wie der Patch.
+ */
+export function patchHtmlHerunterladen(dateiname = PATCH_HTML) {
+  if (!PATCH_HTML_INHALT) return;
+  herunterladen(PATCH_HTML_INHALT, dateiname, "text/html;charset=utf-8");
 }
 
 export function patchTxtHerunterladen(dateiname = PATCH_TXT) {

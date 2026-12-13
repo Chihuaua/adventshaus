@@ -116,7 +116,7 @@ import { drawWetter, ladeWetter, tickWetter, waehleJahreszeit, waehleWetter, sch
 import { drawWetterStation, wetterStationHit, wetterStationLayout, type WetterBefehl, type WetterTreffer } from "./wetterstation";
 import { drawKiesFeld, drawStein, steinAn, steinSlots, BETT_STEIN, EZ_BETT_STEIN, AUFSTEH_STEIN, EZ_AUFSTEH_STEIN, KAFFEE_STEIN, EZ_KAFFEE_STEIN, MORGENROUTINE_STEIN, ZAHN_STEIN, PFANNE_STEIN, TOPF_STEIN, PIZZA_STEIN, NIKOLAUS_STEIN, TAG1_STEIN, RAUM_STEINE, type SteinSlot } from "./steine";
 import {
-  drawRenovierungVorn, drawRenovierungWand, drawTapetenDreck, gamingTeile, renoRaumInfo,
+  drawRenovierungVorn, drawRenovierungWand, drawTapetenDreck, gamingTeile, renoRaumInfo, RENO_RAEUME,
   renoAuftragsRaeume, tapetenDreckAnteil, tapezierTakt, TAPETE_NEU_AB,
   type RenoRaumId, type RenoStand, type RenoWand,
 } from "./renovierung";
@@ -136,6 +136,8 @@ import { zeichneRuprecht } from "./ruprecht-figur";
 import { Postfrosch, POST_FENSTER, POST_TUER } from "./postfrosch";
 import { drawGeschenkPaket } from "./lieferfrosch";
 import { Einzug, EINZUG_LEER_DAUER, EINZUG_LUNI_START, EINZUG_MOEBEL, EINZUG_SCHLUESSEL, einzugRundgang, type EinzugStand } from "./einzug";
+import { Haarschwung } from "./haarschwung";
+import { fensterLicht, kranzLicht, lampenLichtteppich } from "./licht";
 import { loadJson, saveJson } from "./storage";
 import { ladeSnapshot, speichereSnapshot, type HausSnapshot, type WeltId } from "./welten";
 import {
@@ -852,7 +854,9 @@ export const STATIONS: Station[] = [
   { id: "apollo", label: "Apollo", floor: 1, x: 442, face: 1, state: "pet", expr: "happy", hits: [[445, 418, 38, 31]] },
   {
     id: "sofa", label: "Sofa & Fernseher", floor: 1, x: 372, face: 1, state: "sit", expr: "happy", yOff: -16, screen: "tv_e",
-    hits: [[306, 402, 96, 46], [438, 392, 54, 56]],
+    // Der Fernseher ist nur am Bildschirm anklickbar (44×30, fernsehtauglich).
+    // Das Lowboard und der Boden davor bleiben frei – dort liegt oft ein Hund.
+    hits: [[306, 402, 96, 46], [443, 393, 44, 30]],
   },
   { id: "kellertuer", label: "Kellertür", floor: 0, x: 413, face: 1, state: "idle", expr: "neutral", hits: [[496, 366, 54, 82]] },
   { id: "kuehlschrank", label: "Kühlschrank", floor: 1, x: 593, face: 1, state: "act", expr: "happy", hits: [[574, 370, 38, 78]] },
@@ -1227,6 +1231,38 @@ function bookshelf(
 }
 
 /** Luni auf dem vorhandenen Kissen: dieselbe Figur wie beim Gehen und Sitzen. */
+/**
+ * Gesichtsausdruck im Bett. Beim Schlafen bleiben die Augen immer zu – auch
+ * wenn das Handy noch am Kissen liegt und ein Gespräch zeigt. Nur im Wachen
+ * bestimmt das Handy den Blick (sprechend oder still).
+ */
+export function bettGesicht(schlaeft: boolean, handy: { spricht?: boolean } | null | undefined): "talk" | "happy" | null {
+  if (schlaeft) return null;
+  // Am Telefon: sprechend, sonst entspannt zuhörend (weiches Lächeln statt starrem Blick).
+  return handy ? (handy.spricht ? "talk" : "happy") : null;
+}
+
+/** Schläft Luni gerade – oder ist sie beim Einschlafen (letzte Ruhepose)? Dann bleiben die Augen zu. */
+export function bettSchlaeft(asleep: boolean, sleepPhase: string | null): boolean {
+  return asleep || sleepPhase === "settle";
+}
+
+/**
+ * Öffnungswert der Augen beim Telefonieren im Bett (0 = zu, 1 = halb offen).
+ * Eigener, langsamer Takt (12 s): Luni blinzelt nie hektisch, sondern öffnet die
+ * Augen für einige Sekunden halb und schließt sie wieder. Unabhängig vom Sprechen.
+ */
+export function bettAugenOffen(zeit: number): number {
+  const k = ((zeit % 12) + 12) % 12;
+  const start = 6.5, auf = 1.2, halten = 0.8, zu = 1.2;
+  const sanft = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
+  if (k < start || k > start + auf + halten + zu) return 0;
+  const s = k - start;
+  if (s < auf) return sanft(s / auf);
+  if (s < auf + halten) return 1;
+  return 1 - sanft((s - auf - halten) / zu);
+}
+
 function drawBedScene(
   c: C,
   x: number,
@@ -1240,6 +1276,7 @@ function drawBedScene(
   weihnacht = false,
   wach: LuniExpr | null = null,
   bettbild?: BettBild,
+  augen: number | null = null,
 ) {
   const zug = clamp(o.pull, 0, 1);
   const links = lerp(338, 320, zug);
@@ -1266,6 +1303,7 @@ function drawBedScene(
     t, state: "lie", expr: wach ?? "sleep", blink: wach ? Number(bettbild?.ph !== "unterschieben" && t % 4.8 < .12) : 1, scale: LUNI_SCALE,
     shadow: false, glasses, outfit, pajama: pj, hairAside: o.hair, bedCover: true,
     displaylicht: bettbild?.film,
+    augen,
   });
   // Hände zuerst: die Decke verdeckt sie, sobald sie darunter liegen.
   // Nur die greifenden Finger und die Hand auf dem Kissen bleiben sichtbar.
@@ -4070,6 +4108,8 @@ export class House {
   private lx = 380;
   private lf = 1;
   private lface: 1 | -1 = 1;
+  /** Trägheit der Haarspitzen beim Gehen, Umdrehen und Bücken. */
+  private haarschwung = new Haarschwung();
   private walkP = 0;
   private stepAcc = 0;
   private alpha = 1;
@@ -4114,6 +4154,19 @@ export class House {
   /** Freigeschaltete Schalter des Adventshauses (in anderen Welten leer). */
   private ausbauSet: Set<string> = new Set();
 
+  /**
+   * Standard der Arbeitsansicht: Das Haus ist eingerichtet, der Adventskranz
+   * steht auf dem Couchtisch und der Adventskalender hängt an der Wand.
+   * Die Verschenk-Version beginnt weiterhin mit dem Einzug.
+   */
+  private arbeitsstandSetzen() {
+    this.einzug.fertig(true);
+    this.kranzAufTisch = true;
+    this.kalenderGeliefert = true; this.kalenderUnterwegs = false; this.kalenderWarte = 0;
+    saveJson(EINZUG_SCHLUESSEL, this.einzug.stand());
+    saveJson(KALENDER_SCHLUESSEL, "geliefert");
+  }
+
   private tag1Start() {
     if (this.welt !== "adventshaus") return;
     this.hover = TAG1_RUF; this.stationFokus = TAG1_RUF;
@@ -4143,6 +4196,8 @@ export class House {
     saveJson(this.neuGlitzerSchluessel, []);
     this.ausbauNeu();
     this.glassesInHand = false; this.glassesOn = true; this.handyOrt = "tasche";
+    this.raumReno = {}; this.raumRenoAktiv.clear(); this.raumDreck = {}; this.randDreck = 0; this.renoGefegt.clear();
+    this.renoArbeit = null; this.renoPose = null; this.renoDanach = null; this.renoWarteschlange = [];
     this.einzug.start(); this.einzugSpeicherT = 0; this.einzugTour = einzugRundgang(0, SPEED); this.dirty = true;
     saveJson(EINZUG_SCHLUESSEL, this.einzug.stand());
     sfx.ui();
@@ -4261,6 +4316,8 @@ export class House {
     for (const r of renoAuftragsRaeume(raum)) {
       if (this.raumRenoAktiv.has(r)) continue;
       this.raumReno[r] = 0;
+      // Jede neue Renovierung macht neuen Dreck: Der Raum wird auch wieder gefegt.
+      this.renoGefegt.delete(r);
       this.raumRenoAktiv.add(r);
     }
     this.dirty = true;
@@ -4290,6 +4347,8 @@ export class House {
       // Keine Sprünge von Treppen, aus der Dusche oder mitten aus einer Bettbewegung.
       if (this.abendAktiv || this.shPhase || this.bedWach || this.bedEinstieg || this.sleepPhase
         || this.lieDown || this.cur?.step.k === "stair" || this.wcInside || this.luniTraegtPaket) return;
+      // Fehlt ein Hund, ruft Luni zuerst – die Renovierung beginnt danach neu und bricht den Ruf nie ab.
+      if (this.hundeRufenAktiv || this.hunde.weggelaufen().length) return;
       const raum = [...this.raumRenoAktiv][0];
       let wand = RENO_WAENDE[raum], von = 0, bis = 1;
       if (raum === "gaming") {
@@ -5196,7 +5255,8 @@ export class House {
   private adventSchliessen = false;
   /** Eigene Uhr für Funkeln, Lichterkette und Schnee im Overlay. */
   private adventT = 0;
-  private adventFokus = 0;
+  /** −1 = kein Türchen ausgewählt. Beim Öffnen wird nie eines vorausgewählt. */
+  private adventFokus = -1;
   private adventHover = -1;
   /** Öffnungsanimation je Türchen-Index (0..1). */
   private adventAnims = new Map<number, number>();
@@ -5720,6 +5780,9 @@ export class House {
         }
       } else if (snapshot || this.fixedClock || this.ausbauVorschau !== null) {
         this.einzug.fertig();
+      } else if (!this.geschenkModus) {
+        // Arbeitsansicht: Ein frischer Speicher beginnt eingerichtet – der Einzug bleibt über den Stein „Einzug · Tag 1“ ansehbar.
+        this.arbeitsstandSetzen();
       } else {
         this.einzug.start(); this.einzugTour = einzugRundgang(0, SPEED); this.lf = 1; this.lx = EINZUG_LUNI_START; this.lface = -1;
         saveJson(EINZUG_SCHLUESSEL, this.einzug.stand());
@@ -5917,7 +5980,39 @@ export class House {
       muellSaecke: this.muellSaecke,
       tonneVoll: this.tonneVoll,
       tonneTag: this.tonneTag,
+      reno: this.renoSnapshot(),
     };
+  }
+
+  /** Renovierte Wände samt laufenden Arbeiten: ohne das begänne jede Wand nach dem Neustart von vorn. */
+  private renoSnapshot(): HausSnapshot["reno"] {
+    const stand: Record<string, number> = {};
+    for (const [raum, v] of Object.entries(this.raumReno)) {
+      if (typeof v === "number" && Number.isFinite(v)) stand[raum] = Math.round(v * 10000) / 10000;
+    }
+    if (!Object.keys(stand).length && !this.raumRenoAktiv.size) return undefined;
+    const dreck: Record<string, number> = {};
+    for (const [raum, v] of Object.entries(this.raumDreck)) {
+      if (typeof v === "number" && v > 0) dreck[raum] = Math.round(v * 1000) / 1000;
+    }
+    return { stand, aktiv: [...this.raumRenoAktiv], gefegt: [...this.renoGefegt], dreck, rand: Math.round(this.randDreck * 1000) / 1000 };
+  }
+
+  private renoWiederherstellen(r: NonNullable<HausSnapshot["reno"]>) {
+    const gueltig = new Set<string>(RENO_RAEUME.map((x) => x.id));
+    const raum = (id: unknown): id is RenoRaumId => typeof id === "string" && gueltig.has(id);
+    this.raumReno = {};
+    for (const [id, v] of Object.entries(r.stand ?? {})) {
+      if (raum(id) && typeof v === "number" && Number.isFinite(v)) this.raumReno[id] = clamp(v, 0, 1);
+    }
+    // Laufende Arbeiten machen nach dem Start dort weiter, wo sie aufgehört haben.
+    this.raumRenoAktiv = new Set((r.aktiv ?? []).filter(raum));
+    this.renoGefegt = new Set((r.gefegt ?? []).filter(raum));
+    this.raumDreck = {};
+    for (const [id, v] of Object.entries(r.dreck ?? {})) {
+      if (raum(id) && typeof v === "number" && Number.isFinite(v)) this.raumDreck[id] = clamp(v, 0, 1);
+    }
+    this.randDreck = typeof r.rand === "number" && Number.isFinite(r.rand) ? clamp(r.rand, 0, 1) : 0;
   }
 
   /** Speichert unter dem Schlüssel DIESER Hauswelt – nie unter einem fremden. */
@@ -5938,6 +6033,7 @@ export class House {
     this.cigs = clamp(Math.round(s.cigs), 0, PILE_MAX);
     this.cigButt = !!s.cigButt;
     this.pyjama = s.pyjama ?? null;
+    if (s.reno) this.renoWiederherstellen(s.reno);
     this.westeAn = !!s.westeAn;
     // Ältere Stände kennen keine Socken-Angabe: dann gelten sie als angezogen.
     this.sockenAn = s.sockenAn ?? true;
@@ -8298,6 +8394,10 @@ export class House {
   private hundWegT = 0;
   /** Läuft gerade die Rufe-Sequenz? */
   private hundeRufenAktiv = false;
+  /** Der Rufablauf, der gerade läuft: So fällt auf, wenn er von außen abgebrochen wurde. */
+  private hundeRufenAblauf: object | null = null;
+  /** Sekunden Ruhe nach einem Abbruch (Spielerklick), bevor Luni erneut ruft. */
+  private hundeRufenPause = 0;
   /** Welchen Ort Luni vor dem Hunderufen ansteuerte: wird danach nachgeholt. */
   private hundeDanach: LuniCommand | null = null;
 
@@ -8307,16 +8407,40 @@ export class House {
     if (!fehlen.length) {
       this.hundWegT = 0;
       this.hundeRufenAktiv = false;
+      this.hundeRufenAblauf = null;
+      this.hundeRufenPause = 0;
       return;
     }
+    // Wurde der Rufablauf von außen abgebrochen (Spielerklick, Renovierung, andere Routine),
+    // darf das Flag nicht für immer hängen bleiben: sonst rief Luni nie wieder.
+    if (this.hundeRufenAktiv && this.kAblauf !== this.hundeRufenAblauf) {
+      this.hundeRufenAktiv = false;
+      this.hundeRufenAblauf = null;
+      this.hundeDanach = null;
+      this.hundWegT = 0;
+      this.hundeRufenPause = 20;
+    }
+    if (this.hundeRufenPause > 0) { this.hundeRufenPause -= dt; return; }
     // Erst merken (kurze Reaktion), nicht sofort losrennen.
     this.hundWegT += dt;
     if (this.hundWegT < 1.6) return;
     if (this.hundeRufenAktiv || this.kAblauf || this.bedWach || this.asleep || this.sleepPhase
-      || this.shPhase || this.abendAktiv || this.sargPhase) return;
+      || this.shPhase || this.abendAktiv || this.sargPhase || this.muellArbeit || this.renoFegenPause) return;
+    // Ein fehlender Hund geht vor: Die Renovierung pausiert (ihr Fortschritt bleibt) und macht danach weiter.
+    this.renoUnterbrechen();
     this.hundeRufenAktiv = true;
     this.hundWegT = 0;
     this.hundeRufenStarten(fehlen.length);
+    this.hundeRufenAblauf = this.kAblauf;
+  }
+
+  /** Stoppt die laufende Renovierungsarbeit, ohne den Fortschritt zu verlieren. */
+  private renoUnterbrechen() {
+    if (!this.renoArbeit && !this.renoPose) return;
+    this.renoArbeit = null;
+    this.renoPose = null;
+    this.renoDanach = null;
+    this.dirty = true;
   }
 
   /**
@@ -8368,7 +8492,7 @@ export class House {
     // Den gerade laufenden Wunsch merken (z. B. angeklickter Stuhl): das Rufen
     // hat Vorrang, danach holt Luni ihn nach statt an der Gartentür stehen zu bleiben.
     const vorher = this.pending ?? this.target ?? this.activity;
-    this.hundeDanach = vorher && vorher.id !== "kweg" ? vorher.id : null;
+    this.hundeDanach = vorher && vorher.id !== "kweg" && !vorher.id.startsWith("reno_") && !vorher.id.startsWith("muell_") ? vorher.id : null;
     this.kAblaufStarten(schritte, false);
     this.kNachher = () => {
       this.hundeRufenAktiv = false;
@@ -9827,6 +9951,18 @@ export class House {
     if (str > 0 && this.welt === "gruesel" && GRUSELRAEUME.kueche) kuecheLichtpools(m, a, str);
     // Adventshaus: warme Scheine der freigeschalteten Deko auf die Lichtebene.
     if (this.welt === "adventshaus" && !this.einzugLeer) drawDekoLicht(a, this.dekoMaske, this.elapsed);
+    // Licht-Probe im Adventshaus: Kerzenglimmen am Kranz, Lampenlicht auf dem Boden,
+    // Fensterlicht mit Staub im Strahl. Nur additiv und auf das Wohnzimmer beschnitten.
+    if (this.welt === "adventshaus" && !this.einzugLeer && this.kranzAufTisch) {
+      const eg = FO + SLAB;
+      a.save();
+      a.beginPath(); a.rect(250, eg, 310, FE - eg + 5); a.clip();
+      const abend = 0.3 + 0.7 * str;
+      kranzLicht(a, COUCHTISCH.x + COUCHTISCH.w / 2, FE - COUCHTISCH.h - 2, this.elapsed, abend);
+      lampenLichtteppich(a, 302, FE, 70, 18, 0.02 + 0.05 * str);
+      fensterLicht(a, { x: 330, y: 358, w: 64, h: 38 }, FE, this.elapsed, 0.1 + 0.3 * str);
+      a.restore();
+    }
     m.globalCompositeOperation = "source-over";
     a.globalCompositeOperation = "source-over";
     if (this.musikzimmer) {
@@ -10084,7 +10220,9 @@ export class House {
      drawKranzPaket(ctx, this.kranzJob.x, FE - COUCHTISCH.h - 2, clamp(this.kranzJob.t / 12, 0, 1), this.elapsed);
    }
    this.drawRaumRenoVorn(ctx);
-   if (!this.probeFigurAus) this.drawLuniLayered(ctx);
+   // Glitzer über den Möbeln, aber unter Luni: sie geht daran vorbei, ohne verdeckt zu werden.
+  this.drawNeuGlitzer(ctx);
+  if (!this.probeFigurAus) this.drawLuniLayered(ctx);
   // Sitzt Luni im normalen Haus / Weihnachtshaus mit dem Rücken zum Spieler am Klavier,
   // steht der Hocker vor ihrem Gesäß und ihren Beinen.
   if (!this.musikzimmer && this.lf === 3 && !this.cur && this.activity?.id === "klavier"
@@ -10167,7 +10305,6 @@ export class House {
     // Klingel-Sprechblase und Scheinwerfer liegen über der Lichtschicht
     if (this.postWelt) this.post.drawOverlay(ctx, this.night);
     drawWetterStation(ctx, this.wetter, this.wetterAdd, this.wetterHover, this.wetterOffen, this.wetterSichtbar);
-    this.drawNeuGlitzer(ctx);
     if (this.tag1Aktiv) drawStein(ctx, "tag1", this.elapsed, TAG1_STEIN.x, TAG1_STEIN.y);
     if (!this.ufoAktiv) {
       // Geschenkform: kein UFO und kein Weihnachtsschlitten.
@@ -11830,12 +11967,15 @@ export class House {
       }
       // Jeder Adventskalender lässt sich komplett ohne Maus bedienen.
       const spalten = 6;
+      // Ohne Vorauswahl beginnt die Tastaturauswahl beim ersten Druck bei Türchen 1.
+      const vorher = this.adventFokus;
+      const weiter = (d: number) => { this.adventFokus = vorher < 0 ? 0 : (vorher + d + ADVENT_TAGE) % ADVENT_TAGE; };
       if (e.code === "Escape") this.adventZu();
-      else if (e.code === "ArrowRight") this.adventFokus = (this.adventFokus + 1) % ADVENT_TAGE;
-      else if (e.code === "ArrowLeft") this.adventFokus = (this.adventFokus + ADVENT_TAGE - 1) % ADVENT_TAGE;
-      else if (e.code === "ArrowDown") this.adventFokus = (this.adventFokus + spalten) % ADVENT_TAGE;
-      else if (e.code === "ArrowUp") this.adventFokus = (this.adventFokus + ADVENT_TAGE - spalten) % ADVENT_TAGE;
-      else if (e.code === "Enter" || e.code === "Space") this.adventOeffne(this.adventFokus);
+      else if (e.code === "ArrowRight") weiter(1);
+      else if (e.code === "ArrowLeft") weiter(-1);
+      else if (e.code === "ArrowDown") weiter(spalten);
+      else if (e.code === "ArrowUp") weiter(-spalten);
+      else if (e.code === "Enter" || e.code === "Space") { if (this.adventFokus >= 0) this.adventOeffne(this.adventFokus); }
       else return;
       e.preventDefault();
       return;
@@ -15768,10 +15908,9 @@ export class House {
     this.adventStandPruefen();
     this.adventFullscreen = true;
     this.adventSchliessen = false;
-    // Fokus auf das erste noch geschlossene Türchen
-    const tueren = this.adventTuerLayout();
-    const idx = tueren.findIndex((tue) => !this.adventStand.offen.includes(tue.tag));
-    this.adventFokus = idx >= 0 ? idx : 0;
+    // Kein Türchen vorauswählen: Welches als Nächstes dran ist, muss selbst
+    // gesucht werden. Der Fokus-Ring entsteht erst durch die eigene Auswahl.
+    this.adventFokus = -1;
     this.adventHover = -1;
     sfx.ui();
   }
@@ -15779,6 +15918,7 @@ export class House {
   private adventZu() {
     if (!this.adventFullscreen || this.adventSchliessen) return;
     this.adventSchliessen = true;
+    this.adventFokus = -1;
     sfx.ui();
   }
 
@@ -15790,8 +15930,10 @@ export class House {
     this.adventFokus = index;
     if (this.adventStand.offen.includes(tue.tag)) return;
     // Adventshaus: Teststand – alle Türchen offen; die Datumsbindung kommt später.
+    // Arbeitsansicht: Türchen sind nie an den Tag gebunden. Der Datumsschalter
+    // gilt ausschließlich für die Verschenk-Version.
     const frei = this.welt === "adventshaus"
-      ? (ADVENT_TUERCHEN_DATUM ? adventTuerchenFrei(tue.tag, this.clock.month, this.clock.day) : true)
+      ? (!this.geschenkModus || !ADVENT_TUERCHEN_DATUM ? true : adventTuerchenFrei(tue.tag, this.clock.month, this.clock.day))
       : adventFrei(tue.tag, this.clock.month, this.clock.day, ADVENT_NACH_DATUM);
     if (!frei) return; // Finalmodus: Türchen ist noch zugefroren
     if (adventOeffnen(this.adventStand, tue.tag, true, this.welt)) {
@@ -15811,15 +15953,17 @@ export class House {
 
   private adventKlick(x: number, y: number) {
     if (this.adventZoomT < 0.9) return;
-    // Der Weihnachtsgruß geht mit jedem Klick weg; erst danach reagieren die Türchen wieder.
-    if (this.adventGruss) {
+    // Der Weihnachtsgruß geht mit dem ersten Klick weg. War dieser Klick auf einem Türchen,
+    // öffnet er es sofort (sonst bräuchte man nach dem 24. Türchen einen zweiten Klick).
+    // Der Zurück-Knopf schließt den Kalender nie zugleich mit dem Gruß.
+    const hatteGruss = this.adventGruss;
+    if (hatteGruss) {
       this.adventGruss = false;
       sfx.ui();
-      return;
     }
     const b = ADVENT_ZURUECK;
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-      this.adventZu();
+      if (!hatteGruss) this.adventZu();
       return;
     }
     const index = adventTuerBei(this.adventTuerLayout(), x, y);
@@ -15915,12 +16059,10 @@ export class House {
       const offen = this.adventStand.offen.includes(tue.tag);
       // Laufende Öffnungsanimation hat Vorrang; sonst den gespeicherten Zustand zeigen.
       const anim = this.adventAnims.has(i) ? this.adventAnims.get(i) ?? 0 : offen ? 1 : 0;
-      // Adventshaus: Teststand – alle Türchen offen; die Datumsbindung kommt später.
-    const frei = this.welt === "adventshaus"
-      ? (ADVENT_TUERCHEN_DATUM ? adventTuerchenFrei(tue.tag, this.clock.month, this.clock.day) : true)
-      : adventFrei(tue.tag, this.clock.month, this.clock.day, ADVENT_NACH_DATUM);
+      // Freie und gesperrte Türchen sehen gleich aus (nie hervorheben): ob ein Türchen
+      // schon geöffnet werden darf, zeigt sich erst beim Versuch (siehe adventOeffne).
       adventTuer(c, tue.r, tue.tag, { offen, anim },
-        { fokus: this.adventFokus === i, hover: this.adventHover === i, gesperrt: !frei }, this.adventT, kalenderStil);
+        { fokus: this.adventFokus === i, hover: this.adventHover === i, gesperrt: false }, this.adventT, kalenderStil);
     }
     // Weihnachtshaus: der Schmuck außerhalb der Tafel wächst mit den Türchen.
     // Tannenzweige, Schmuck und Kugeln wachsen mit den Türchen: im Weltall-Stil und im Adventshaus.
@@ -16625,7 +16767,8 @@ export class House {
       const inSarg = this.welt === "gruesel" && GRUSELRAEUME.schlafzimmer;
       drawBedScene(c, x, y + yOff, this.elapsed, this.gruselSarg ? this.pyjama : this.bedPyjama,
         pr, inSarg, this.gruselSarg ? "dressed" : this.bedKleidungAn, this.glassesOn, this.festlich,
-        handyImBett ? (handyImBett.spricht ? "talk" : "neutral") : null, handyImBett);
+        bettGesicht(bettSchlaeft(this.asleep, this.sleepPhase), handyImBett), handyImBett,
+        handyImBett && !bettSchlaeft(this.asleep, this.sleepPhase) ? bettAugenOffen(this.elapsed) : null);
       if (handyImBett && !handyImBett.sichtbar && handyImBett.arm > 0) {
         c.save(); c.globalAlpha *= handyImBett.arm;
         bettArm(c, handyImBett.hand, this.bedPyjama?.top ?? LUNI_COLORS.cardigan, LUNI_COLORS.skin);
@@ -17143,9 +17286,11 @@ export class House {
       const griff: Pt = zahnWeg ? [x + face * 6.6, y + yOff - 19.8] : pflege.r;
       zahnHandobjekte(c, pflege, griff, pflege.l, SINK_X, FO, "hinten");
     }
+    this.haarschwung.schritt(this.elapsed, x, y + yOff, face);
     const hand = drawLuni(c, x, y + yOff, {
       t: this.elapsed,
       face,
+      haar: this.haarschwung,
       state: teeGeht ? "walk" : state,
       expr,
       walk: walkPhase,

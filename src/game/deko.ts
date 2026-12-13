@@ -58,8 +58,8 @@ export const DEKO_STUECKE: DekoStueck[] = [
   { tuer: 8, name: "Adventskranz", ort: "Esstisch", box: { x: 725, y: 384, w: 28, h: 38 } },
   { tuer: 9, name: "Weihnachtsstrümpfe", ort: "Regal Wohnzimmer", box: { x: 260, y: 364, w: 28, h: 22 } },
   { tuer: 10, name: "Schneekugel", ort: "Bücherregal", box: { x: 267, y: 341, w: 14, h: 15 } },
-  { tuer: 11, name: "Treppengirlande", ort: "Treppe EG→OG", box: { x: 688, y: 260, w: 136, h: 142 } },
-  { tuer: 12, name: "Lichtervorhang", ort: "Treppenaufgang", box: { x: 712, y: 336, w: 86, h: 76 } },
+  { tuer: 11, name: "Treppengirlande", ort: "Treppe EG→OG", box: { x: 682, y: 286, w: 146, h: 146 } },
+  { tuer: 12, name: "Lichtervorhang", ort: "Fenster im Treppenhaus", box: { x: 736, y: 234, w: 52, h: 80 } },
   { tuer: 13, name: "Räuchermännchen", ort: "Flur", box: { x: 122, y: 422, w: 11, h: 26 } },
   { tuer: 14, name: "Nussknacker", ort: "neben Haustür", box: { x: 111, y: 410, w: 14, h: 38 } },
   { tuer: 15, name: "Herrnhuter Stern", ort: "Flurmitte", box: { x: 194, y: 334, w: 22, h: 32 } },
@@ -251,10 +251,12 @@ function kranzFlammen(): Pt[] {
 }
 
 function vorhangStraenge(): Pt[][] {
+  // Quer über dem hohen Fenster im rechten Treppenhaus: Glas x 740..784, y 236..314.
+  // Vier Stränge gleichmäßig über die Scheibe, von oben (Rahmen) bis unten.
   const out: Pt[][] = [];
-  for (const x of [716, 742, 768, 794]) {
+  for (const x of [746, 756, 766, 776]) {
     const str: Pt[] = [];
-    for (let y = 344; y <= 406; y += 9) str.push([x, y]);
+    for (let y = 242; y <= 308; y += 7) str.push([x, y]);
     out.push(str);
   }
   return out;
@@ -464,9 +466,26 @@ function d10schneekugel(c: C, t: number) {
   }
 }
 
+/**
+ * Girlande am rechten Treppenhaus EG→OG. Der Handlauf läuft exakt von (818,421)
+ * nach (694,297) (GELAENDER_HOEHE 27 über den Stufen). Die Zweige liegen mit
+ * ihrer Unterseite auf dem Handlauf und hängen leicht darüber; ein kleiner
+ * Durchhang nach unten ist gewollt, aber nie frei in der Luft.
+ */
 function d11treppengirlande(c: C) {
-  // Entlang dem Treppengeländer EG→OG (Fuß 818/448, Kopf 694/324)
-  const pts = bogenPunkte(812, 388, 700, 264, -7, 13);
+  const fuss: Pt = [818, 421];
+  const kopf: Pt = [694, 297];
+  // Wenige Stützpunkte direkt auf dem Handlauf; dazwischen ein leichter Durchhang (max. 2,5).
+  const pts: Pt[] = [];
+  const n = 6;
+  // Etwas innerhalb der Endpunkte bleiben, damit die Zweige im Deko-Rahmen (136×142) liegen.
+  for (let i = 0; i <= n; i++) {
+    const k = 0.05 + 0.9 * (i / n);
+    pts.push([
+      fuss[0] + (kopf[0] - fuss[0]) * k,
+      fuss[1] + (kopf[1] - fuss[1]) * k + Math.sin(k * Math.PI) * 2.5,
+    ]);
+  }
   c.strokeStyle = "rgba(46,92,64,.9)";
   c.lineWidth = 2.2;
   c.beginPath();
@@ -474,13 +493,17 @@ function d11treppengirlande(c: C) {
   for (const [x, y] of pts) c.lineTo(x, y);
   c.stroke();
   pts.forEach(([x, y], i) => {
-    tannZweig(c, x, y, 3.4, i % 2 === 0);
-    if (i % 3 === 1) kreis(c, x + 1.5, y + 1, 1.2, ROT_HELL);
-    if (i % 4 === 2) kreis(c, x - 1.5, y - 1, 0.9, GOLD);
+    tannZweig(c, x, y + 0.8, 3.4, i % 2 === 0);
+    if (i % 3 === 1) kreis(c, x + 1.5, y + 1.8, 1.2, ROT_HELL);
+    if (i % 4 === 2) kreis(c, x - 1.5, y - 0.2, 0.9, GOLD);
   });
-  schleife(c, 788, 372, 3.2);
-  schleife(c, 742, 322, 3.2);
-  schleife(c, 706, 276, 3.2);
+  // Schleifen sitzen zwischen den Stützpunkten (dort hängt der Zweig am tiefsten).
+  const auf: [number, number][] = [[0.5, 2.6], [0.8, 2.4]];
+  for (const [k, s] of auf) {
+    const x = fuss[0] + (kopf[0] - fuss[0]) * k;
+    const y = fuss[1] + (kopf[1] - fuss[1]) * k + Math.sin(k * Math.PI) * 2.5;
+    schleife(c, x, y + 1.2, s);
+  }
 }
 
 function d12lichtervorhang(c: C, t: number) {
@@ -488,7 +511,7 @@ function d12lichtervorhang(c: C, t: number) {
     c.strokeStyle = "rgba(120,130,140,.5)";
     c.lineWidth = 0.7;
     c.beginPath();
-    c.moveTo(str[0][0], 338);
+    c.moveTo(str[0][0], str[0][1] - 5);
     c.lineTo(str[0][0], str[str.length - 1][1]);
     c.stroke();
     str.forEach(([x, y], i) => {

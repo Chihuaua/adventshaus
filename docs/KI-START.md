@@ -70,6 +70,18 @@ die bereits festgelegten Werte (vergessene Tür, vergessene Tasse, Zigaretten-Re
 Schleuse wird nicht noch einmal geöffnet). Die Markierung `tuerAuftrag` im Haus entscheidet
 darüber; sie erlischt, sobald Luni stillsteht und nichts mehr vorhat.
 
+## Dauerregeln (mehrfach beanstandet – dürfen nie wieder brechen)
+Der Besitzer musste diese Punkte schon mehrfach korrigieren. Sie sind jetzt in `tools/test-dauerregeln.mjs` abgesichert; **dieser Test muss grün sein**, bevor ein Patch gezeigt wird.
+- **Türchen:** Gesperrte und freie Türchen sehen exakt gleich aus. Nie hervorheben, abdunkeln, vereisen oder vorauswählen – das nächste Türchen muss selbst gesucht werden.
+- **Umziehen von hinten:** Ellbogen zeigen immer nach außen, springen nicht und liegen nie auf dem Rücken (`armMitWinkel`, `armIKAussen`).
+- **Hunde im Garten:** Läuft ein Hund aus dem Bild, ruft Luni ihn und schickt ihn zur Schleuse hinein. Das geht jeder Renovierung vor und hängt sich nach einem Abbruch nie auf.
+- **Renovierung:** Der Stand der Wände gehört in den Spielstand (`reno` im Snapshot).
+- **Verschenk-Datei:** Nichts von außen blockierend laden; sie muss ohne Internet sofort starten. Die Datei kommt aus dem UFO- und Schlitten-Menü (dritte Zeile). Sie wird mit jedem Patch neu gebaut und heißt wie der Patch: `LCL-<Inhalt>-<Nummer>.html`.
+- **Rückansicht:** Die Arme liegen immer hinter Rumpf und Haaren, nie darüber (Ausnahme: Griff in den Schrank).
+- **Vorbeugen:** Die Haare liegen vor dem Gesicht; das Gesicht blitzt nie durch.
+- **Handtuch:** Es behält in jeder Haltung Breite und Länge; unter der Hüfte hängt es senkrecht, über den Po läuft ein Bogen – kein Knick, kein Mitwachsen.
+- **Keine Änderung ohne Absicherung:** Wer an Armen, Türchen, Hunden oder Speicherstand etwas ändert, ergänzt dort einen Prüfpunkt.
+
 ## Plattformregeln
 - Nur Canvas-Primitive in der 960×600-Bühne; kein DOM/HTML-Text/CSS in der Spielwelt.
 - Keine Browser-Spezialitäten in `src/game/` (kein fetch, keine Web-Fonts/Bild-URLs/externen Dienste).

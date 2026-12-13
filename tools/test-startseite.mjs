@@ -187,6 +187,8 @@ try {
             contents: `
               export const PATCH_ZIP = "LCL-Probe-01.zip";
               export const PATCH_TXT = "LCL-Probe-01.txt";
+              export const PATCH_HTML = "Adventshaus-Datum.html";
+              export const PATCH_HTML_INHALT = "";
               export const PATCH_DATEIEN = [{ name: "aktuell.patch", inhalt: "" }, { name: "aktuell.json", inhalt: "" }];
             `,
             loader: "ts",
@@ -220,6 +222,8 @@ try {
             contents: `
               export const PATCH_ZIP = "LCL-Probe-01.zip";
               export const PATCH_TXT = "LCL-Probe-01.txt";
+              export const PATCH_HTML = "Adventshaus-Datum.html";
+              export const PATCH_HTML_INHALT = "";
               export const PATCH_DATEIEN = [{ name: "aktuell.patch", inhalt: "diff --git a/x b/x\\n" }, { name: "aktuell.json", inhalt: "{}" }];
             `,
             loader: "ts",

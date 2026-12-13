@@ -25,7 +25,8 @@ export function abendWerte(zufall: () => number): AbendWerte {
 export const ABEND_RICHTWERTE = abendWerte(() => .5);
 
 /** Kurze Probe über den Bett-Stein: Videos und Telefonat dauern nur Sekunden. */
-export const PROBE_WERTE: AbendWerte = { dusche: 10, zaehne: 8.4, haare: 7, video: 6.8, anruf: 9 };
+// Kurzversion: Der Anruf dauert mindestens 30 Sekunden (Anrufzeit = Gespräch + Einschlafen).
+export const PROBE_WERTE: AbendWerte = { dusche: 10, zaehne: 8.4, haare: 7, video: 6.8, anruf: 30 + ABEND_EINSCHLAFEN };
 
 export const ZAHN_TAKTE = {
   zNehmen: 4, zTube: 4, zPaste: 6, zTubeZurueck: 4, zPutzen: ABEND_RICHTWERTE.zaehne,
