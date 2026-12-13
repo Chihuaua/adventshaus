@@ -447,5 +447,134 @@ tv-zapping-routine-taeglich | src/game/tv.ts | tvTagesplan
 ch1-max-drei-schleifen | src/game/tv.ts | TV_CH1_SCHLEIFE
 malfreude-konturen-dann-farbe | src/game/tv-sendungen.ts | Konturen vorzeichnen
 
+## Haarschwung
+Lunis Haarspitzen haben Trägheit (`src/game/haarschwung.ts`, gedämpftes Pendel, reine Rechnung ohne Zufall): Beim Losgehen bleiben sie zurück, beim Anhalten schwingen sie nach vorn durch, beim Umdrehen hängen sie kurz auf der alten Seite nach, beim Bücken und Aufrichten folgen sie verzögert. Im Stand ist der Schwung genau null – das ruhende Bild ist unverändert. Prüfung: `node tools/test-haarschwung.mjs`.
+
+haarschwung-pendel | src/game/haarschwung.ts | export class Haarschwung
+haarschwung-im-haus | src/game/house.ts | this.haarschwung.schritt
+haarschwung-haarspitzen | src/game/luni.ts | opts.haar.neigung = r.bend
+haarschwung-test | tools/test-haarschwung.mjs | Hinsetzen ist ein Ruck
+
 ## Arbeitsansicht und Verschenk-Version in einer Datei
 Über `#adventshaus` läuft die volle Adventshaus-Arbeitsansicht (alle Steine inkl. `START_STEIN` zur Startseite, UFO, Studio-Link und alle Studio-Adressen); über `#geschenk` (und `#geschenk-gruselhaus`) lässt sich in derselben HTML-Datei die Verschenk-Version aufrufen (`geschenk={true}` in `HouseView` / `House`, `GESCHENK_FORM = false` als Projektstandard).
+
+Die Arbeitsansicht beginnt mit frischem Speicher eingerichtet: Der Einzug gilt als erledigt, der Adventskranz steht auf dem Couchtisch und der Adventskalender hängt an der Wand (`arbeitsstandSetzen` in `House`). Der Einzug bleibt dort über den Stein „Einzug · Tag 1“ ansehbar; die Verschenk-Version beginnt wie bisher mit dem Einzug. Die Türchen sind im Teststand nicht an den Tag gebunden (`ADVENT_TUERCHEN_DATUM = false`).
+
+arbeitsansicht-eingerichtet | src/game/house.ts | arbeitsstandSetzen
+arbeitsansicht-test | tools/test-haarschwung.mjs | frischer Speicher beginnt eingerichtet
+
+## Licht-Probe (Wohnzimmer)
+Warmes Abendlicht im Adventshaus-Wohnzimmer (`src/game/licht.ts`): Kerzenglimmen am Adventskranz, der Lichtteppich unter der Wohnzimmerlampe und ein kühler Fensterstrahl mit Staubkörnchen. Nur additiv auf die abgedunkelte Szene gelegt, auf das Wohnzimmer beschnitten, nachts stark und tagsüber nur ein Hauch. Reine Rechnung ohne Zufall.
+
+licht-probe-kranz | src/game/licht.ts | export function kranzLicht
+licht-probe-fenster | src/game/licht.ts | export function fensterLicht
+licht-probe-eingebaut | src/game/house.ts | kranzLicht(a, COUCHTISCH
+licht-probe-test | tools/test-haarschwung.mjs | Licht-Probe: Kerzenglimmen
+
+Die TV-Trefferfläche im Erdgeschoss ist auf den Bildschirm begrenzt (`44×30`); ein davor liegender Hund bleibt anklickbar.
+
+tv-hitbox-erdgeschoss | src/game/house.ts | [443, 393, 44, 30]
+tv-hitbox-test | tools/test-haarschwung.mjs | Hund vor dem Fernseher
+
+Ohne Brille haben Lunis Augen sichtbares Augenweiß mit kleinerer Iris (kein überdimensionierter Pupillen-Eindruck). Mit Brille bleibt das Bild unverändert.
+
+augenweiss-ohne-brille | src/game/luni.ts | const AUGENWEISS
+augenweiss-test | tools/test-haarschwung.mjs | sichtbares Augenweiß
+
+Der Adventskalender wählt beim Öffnen kein Türchen vor und markiert das nächste nicht: Es muss selbst gesucht werden. Der goldene Fokus-Ring entsteht erst durch die eigene Auswahl (Pfeiltasten, Tab-/Enter-Bedienung oder Zeiger).
+
+adventskalender-keine-vorauswahl | src/game/house.ts | private adventFokus = -1
+adventskalender-vorauswahl-test | tools/test-haarschwung.mjs | kein Türchen vorausgewählt
+
+Beim Schlafen im Bett sind die Augen immer geschlossen – auch wenn das Handy noch am Kissen liegt oder ein Gespräch zeigt. Die Regel steht in `bettGesicht`.
+
+schlafen-augen-zu | src/game/house.ts | export function bettGesicht
+schlafen-augen-test | tools/test-haarschwung.mjs | Augen bleiben zu
+
+Startet das Spiel auf einem Gerät nicht (älterer Browser, abgebrochenes Laden), zeigt die Seite eine lesbare Meldung mit Browserangabe statt eines schwarzen Bildschirms. Ein Zeichenfehler der Startseite reißt die Seite nicht mit.
+
+fehleranzeige-statt-schwarz | src/components/Fehleranzeige.tsx | NEU LADEN
+waechter-im-html | index.html | childElementCount > 0
+fehleranzeige-test | tools/test-haarschwung.mjs | Lesbarer Fehler
+
+Die Schriften von fonts.googleapis.com werden nicht blockierend geladen (`media="print"` + `onload`). Hängt die Verbindung (WLAN ohne Internet, Filter, Firewall), startet das Haus trotzdem sofort mit Ersatzschriften statt schwarz zu bleiben. Der Wächter im HTML startet seine Uhr sofort und nicht erst nach `load`.
+
+schriften-nicht-blockierend | index.html | onload="this.media='all'"
+schriften-test | tools/test-haarschwung.mjs | Schriften blockieren den Start nicht
+
+Die fertige Verschenk-Datei (`LCL-<Inhalt>-<Nummer>.html`, gleicher Name und gleiche Nummer wie der Patch; Geschenkform an, Datumsbindung an) liegt im UFO- und im Weihnachtsschlitten-Menü, direkt nach ZIP und TXT. `tools/ufo-bauen.mjs` baut sie beim Erzeugen des Patches in einer Kopie des Projekts (das Projekt bleibt unberührt) und legt sie in `PATCH_HTML_INHALT`. Im Spielpatch bleibt der Eintrag leer, wie der Patch-Inhalt selbst.
+
+ufo-html-eintrag | src/game/patch.ts | export const PATCH_HTML
+ufo-html-bauen | tools/ufo-bauen.mjs | geschenkHtmlBauen
+ufo-html-download | src/components/PatchView.tsx | patchHtmlHerunterladen
+ufo-html-menue | src/components/HouseView.tsx | patchHtmlHerunterladen(eintrag)
+ufo-html-test | tools/test-haarschwung.mjs | Verschenk-Datei im UFO- und Schlitten-Menü
+
+## Dauerregeln (mehrfach beanstandet – dürfen nie wieder brechen)
+Prüfung: `node tools/test-dauerregeln.mjs`.
+- **Türchen:** Gesperrte Türchen sehen genau aus wie freie. Es wird nichts abgedunkelt, vereist, vorausgewählt oder hervorgehoben; das nächste Türchen muss selbst gesucht werden.
+- **Umziehen von hinten:** Die Ellbogen zeigen beim Ausziehen und beim Handtuch immer nach außen, springen nicht und liegen nie auf dem Rücken.
+- **Hunde:** Läuft ein Hund im Garten aus dem Bild, ruft Luni ihn und schickt ihn hinein. Der Rufablauf geht jeder Renovierung vor und bleibt nach einem Abbruch nicht für immer hängen.
+- **Renovierung:** Renovierte Wände samt laufender Arbeit gehören zum Spielstand und bleiben nach dem Neustart erhalten.
+- **Verschenk-Datei:** Sie lädt nichts von außen blockierend und startet auch ohne Internet sofort; statt eines schwarzen Bildschirms erscheint eine Meldung.
+
+tuerchen-gleich-aussehen | src/game/advent.ts | sehen GENAU aus wie freie
+ellbogen-umziehen-aussen | src/game/luni.ts | export function armMitWinkel
+hunde-rufen-heilt-sich | src/game/house.ts | hundeRufenAblauf
+reno-wird-gespeichert | src/game/house.ts | renoWiederherstellen
+waechter-schwarzes-bild | index.html | lcl-waechter
+dauerregeln-test | tools/test-dauerregeln.mjs | DAUERREGELN
+
+Die Treppengirlande im rechten Treppenhaus liegt exakt auf dem Handlauf (818,421)→(694,297). Die fertige Verschenk-Datei wird bei jedem Lauf von `tools/ufo-bauen.mjs` neu gebaut und in das UFO-/Schlitten-Menü der Vorschau eingebettet. Sie heißt wie der Patch (`LCL-<Inhalt>-<Nummer>.html`) und ist nicht Teil von `aktuell.patch`.
+
+treppengirlande-auf-handlauf | src/game/deko.ts | d11treppengirlande
+html-datei-name-mit-nummer | tools/ufo-bauen.mjs | trägt denselben Namen und dieselbe Nummer wie der Patch
+deko-versand-test | tools/test-dauerregeln.mjs | Treppengirlande
+
+Der Lichtervorhang (Türchen 12) hängt quer über dem hohen Fenster im rechten Treppenhaus (Fensterglas 740..784, oben 236), nicht mehr frei darunter. Eine „Lichtervorhang“-Deko gehört ans Fenster.
+
+lichtervorhang-am-fenster | src/game/deko.ts | vorhangStraenge
+
+Der Weihnachtsgruß (nach Türchen 24) geht mit dem ersten Klick weg. War dieser Klick auf einem Türchen, öffnet er es zugleich – vorher brauchte man nach dem 24. Türchen einen zweiten Klick.
+
+kalender-gruss-klick-oeffnet | src/game/house.ts | hatteGruss
+kalender-ein-klick-test | tools/test-dauerregeln.mjs | ein Klick pro Türchen
+
+Der Neu-Glitzer liegt über den Möbeln, aber unter Luni: Sie wird beim Vorbeigehen nicht verdeckt.
+
+neu-glitzer-unter-luni | src/game/house.ts | this.drawNeuGlitzer(ctx)
+neu-glitzer-reihenfolge-test | tools/test-dauerregeln.mjs | Neu-Glitzer wird vor Luni gezeichnet
+
+Am Telefon im Bett schaut Luni gemütlich zu: entspanntes Lächeln statt starrem Blick; beim Sprechen bewegt sich der Mund (`bettGesicht`).
+
+bett-telefon-gemuetlich | src/game/house.ts | export function bettGesicht
+bett-telefon-test | tools/test-haarschwung.mjs | entspannt zuhörend, nicht starr
+
+Beim Telefonieren im Bett öffnet Luni die Augen unabhängig vom Sprechen in einem langsamen 12-Sekunden-Takt halb (`bettAugenOffen`) und schließt sie wieder. Das Blinzeln bleibt erhalten. Im Schlaf bleiben die Augen zu.
+
+bett-augen-zyklus | src/game/house.ts | export function bettAugenOffen
+bett-augen-halb | src/game/luni.ts | augen: number | null
+bett-augen-test | tools/test-haarschwung.mjs | langsamer Zyklus
+
+REGEL Rückansicht: Die Arme liegen immer hinter Rumpf und Haaren, nie darüber. Die einzige Ausnahme ist der Griff in den Schrank. Prüfung: `node tools/test-dauerregeln.mjs`.
+
+arme-hinter-rumpf-regel | src/game/luni.ts | if (!schrank) armeVonHinten();
+arme-hinter-rumpf-test | tools/test-dauerregeln.mjs | REGEL Rückansicht
+handtuch-haengt-senkrecht | src/game/luni.ts | function drawTowelUnten
+handtuch-feste-masse | src/game/luni.ts | const TUCH_HALB
+handtuch-test | tools/test-dauerregeln.mjs | Handtuch: beim Vorbeugen
+telefon-kurzversion-30s | src/game/abendzeiten.ts | anruf: 30 + ABEND_EINSCHLAFEN
+telefon-kurzversion-test | tools/test-dauerregeln.mjs | mindestens 30 Sekunden
+
+REGEL Handtuch: Es behält in jeder Haltung Breite und Länge. Der Teil über der Hüfte folgt dem Rücken, der Teil darunter hängt senkrecht an den Beinen, dazwischen rundet ein Bogen mit der halben Tuchbreite den Übergang über den Po (kein Knick, kein Mitwachsen).
+
+REGEL Gesicht: Beim Vorbeugen liegen die Haare immer vor dem Gesicht – das Gesicht blitzt nie durch (z. B. beim Aufrichten nach dem Bürsten).
+
+gesicht-nie-vor-haaren | src/game/luni.ts | haare();
+      drawFace(ctx, expr, blink, t, glasses, gaze
+
+
+Die Datumsbindung der Türchen gilt ausschließlich für die Verschenk-Version; die Arbeitsansicht (`#adventshaus`) bleibt dauerhaft offen.
+
+tuerchen-nur-verschenkung | src/game/house.ts | !this.geschenkModus || !ADVENT_TUERCHEN_DATUM
+arbeitsansicht-tuerchen-immer-offen | src/game/adventshaus-ausbau.ts | gilt ausschließlich für die Verschenk-Version

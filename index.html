@@ -12,13 +12,90 @@
     <title>Little Computer Luni · Das Adventshaus</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!--
+      Schriften nicht blockierend laden: media="print" hält die Anfrage aus dem
+      Weg, bis sie geantwortet hat (onload schaltet sie dann auf "all"). Ein
+      blockierendes Stylesheet hielt sonst das ganze Spiel an, solange
+      fonts.googleapis.com nicht antwortet (WLAN ohne Internet, Filter,
+      Firewall) – das Ergebnis war ein schwarzer Bildschirm. Ohne Antwort
+      läuft das Haus mit den Ersatzschriften, mit Antwort sieht es aus wie vorher.
+    -->
     <link
       href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
   </head>
   <body translate="no">
     <div id="root"></div>
+    <!--
+      Wächter für Geräte, auf denen das Spiel nicht startet oder nichts zeichnet
+      (älterer Browser, fehlende Funktion). Dann bliebe sonst nur der dunkle
+      Seitenhintergrund übrig. Er läuft nur im Fehlerfall sichtbar: Zeichnet das
+      Haus, bleibt er unsichtbar. Seine Uhr startet sofort (nicht erst nach "load").
+    -->
+    <script>
+      (function () {
+        // Ältere Browser kennen Array.prototype.at nicht – das Spiel benutzt es.
+        if (!Array.prototype.at) {
+          Object.defineProperty(Array.prototype, "at", {
+            value: function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; },
+            writable: true, configurable: true,
+          });
+        }
+        var wurzel = document.getElementById("root");
+        var erster = "";
+        function angabe() {
+          var treffer = /(Firefox|Chrome|Chromium|Safari|Edg|OPR|SamsungBrowser)\/([0-9.]+)/.exec(navigator.userAgent || "");
+          return (treffer ? treffer[1] + " " + treffer[2] : "Unbekannter Browser") + " · " + window.innerWidth + "×" + window.innerHeight + (erster ? " · " + erster : "");
+        }
+        function karte(ganzeSeite) {
+          var haupt = ganzeSeite ? "min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:#08151a;" : "position:fixed;left:0;right:0;bottom:0;z-index:99999;display:flex;justify-content:center;padding:10px;";
+          return '<main style="' + haupt + 'color:#eef7f2;font-family:system-ui,sans-serif">' +
+            '<section style="max-width:560px;width:100%;background:#0b1c23;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:18px">' +
+            '<p style="margin:0;font-size:10px;letter-spacing:.24em;color:#ffb648">LUNIS HAUS</p>' +
+            '<h1 style="margin:8px 0 0;font-size:18px">' + (ganzeSeite ? "Das Haus konnte auf diesem Gerät nicht starten" : "Das Haus wird auf diesem Gerät nicht gezeichnet") + '</h1>' +
+            '<p style="margin:10px 0 0;font-size:14px;line-height:1.6;color:#b9d8cd">Der Browser hat das Spiel nicht vollständig ausgeführt. Meist liegt das an einer älteren Browserversion oder an einer abgebrochenen Verbindung. Dein Spielstand ist nicht verloren. Bitte lade die Seite neu – am besten in einem aktuellen Chrome, Edge, Firefox oder Safari.</p>' +
+            '<p style="margin:14px 0 0"><button onclick="location.reload()" style="background:#ffb648;color:#050f13;border:0;border-radius:5px;padding:10px 14px;font-size:11px;letter-spacing:.14em;cursor:pointer">NEU LADEN</button></p>' +
+            '<p style="margin:12px 0 0;font-size:10px;line-height:1.5;color:#6fae9f;font-family:ui-monospace,monospace;word-break:break-word">' + angabe().replace(/[<>&]/g, "") + '</p>' +
+            '<p style="margin:6px 0 0;font-size:10px;line-height:1.5;color:#6fae9f;font-family:ui-monospace,monospace">Bitte diese Angabe an den Absender weitergeben.</p>' +
+            '</section></main>';
+        }
+        // Seite ganz leer: das Spiel ist nie angelaufen.
+        function leer() {
+          if (!wurzel || wurzel.childElementCount > 0) return;
+          wurzel.innerHTML = karte(true);
+        }
+        // Seite da, aber das Bild bleibt schwarz: nur ein Hinweis darüber, das Spiel bleibt unberührt.
+        function schwarz() {
+          var c = document.querySelector("canvas");
+          if (!c || !c.width) return false;
+          try {
+            var d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+            for (var i = 0; i < d.length; i += 400) { if (d[i + 3] > 0 && d[i] + d[i + 1] + d[i + 2] > 30) return false; }
+            return true;
+          } catch (e) { return false; }
+        }
+        function pruefen() {
+          if (!wurzel) return;
+          if (wurzel.childElementCount === 0) { leer(); return; }
+          if (schwarz() && !document.getElementById("lcl-waechter")) {
+            var div = document.createElement("div");
+            div.id = "lcl-waechter";
+            div.innerHTML = karte(false);
+            document.body.appendChild(div);
+          }
+        }
+        // Die Uhr läuft ab sofort: Hängt eine Anfrage, käme "load" nie.
+        setTimeout(pruefen, 10000);
+        window.addEventListener("error", function (ereignis) {
+          if (!ereignis || !ereignis.message || /^Script error/.test(ereignis.message)) return;
+          if (!erster) erster = String(ereignis.message).slice(0, 140);
+          setTimeout(leer, 50);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

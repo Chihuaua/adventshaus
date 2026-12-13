@@ -3,8 +3,8 @@ import { House } from "@/game/house";
 import { sfx } from "@/game/audio";
 import { loadMuted, saveMuted } from "@/game/storage";
 import { wechsleWelt } from "@/game/welten";
-import { PATCH_TXT, PATCH_VORSCHAU } from "@/game/patch";
-import { patchTxtHerunterladen, patchZipHerunterladen } from "@/components/PatchView";
+import { PATCH_HTML, PATCH_TXT, PATCH_VORSCHAU } from "@/game/patch";
+import { patchHtmlHerunterladen, patchTxtHerunterladen, patchZipHerunterladen } from "@/components/PatchView";
 import { Icon } from "@/components/Icons";
 import { GESCHENK_FORM } from "@/game/geschenk";
 import StandTransfer from "@/components/StandTransfer";
@@ -18,6 +18,10 @@ import StandTransfer from "@/components/StandTransfer";
 function patchAktion(eintrag: string) {
   if (eintrag === PATCH_VORSCHAU) {
     window.location.hash = "#patch";
+    return;
+  }
+  if (eintrag === PATCH_HTML || eintrag.endsWith(".html")) {
+    patchHtmlHerunterladen(eintrag);
     return;
   }
   if (eintrag === PATCH_TXT || eintrag.endsWith(".txt")) {

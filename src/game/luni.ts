@@ -45,6 +45,9 @@ export const LUNI_COLORS = {
   eye: "#20343c",
 };
 
+/** Augenweiß (ohne Brille sichtbar): gebrochenes Weiß wie in der Frontalansicht. */
+const AUGENWEISS = "#faf6ec";
+
 export type LuniState =
   | "idle"
   | "walk"
@@ -157,6 +160,8 @@ function imSchnitt(c: C, zeichnen: () => void) {
 }
 
 export interface LuniOpts {
+  /** Augen unabhängig vom Ausdruck: 0 = zu, 1 = halb offen (Telefon im Bett). null = wie bisher. */
+  augen?: number | null;
   /** Sekunden, treibt alle Eigenbewegungen */
   t?: number;
   /** Musiksekunden des Liedes (falls übergeben und Tanz): die Tanzposen
@@ -254,6 +259,9 @@ export interface LuniOpts {
   westeAnziehen?: number;
   /** 0..1: in der Seitenlage die Haare neben das Ohr legen */
   hairAside?: number;
+  /** Trägheit der Haarspitzen (haarschwung.ts): `schwung` verschiebt die Spitzen im Figurenraum,
+      drawLuni trägt die aktuelle Vorbeuge in `neigung` ein. Ohne Angabe bleibt alles unverändert. */
+  haar?: { schwung: number; neigung: number };
   /** Nur Bett: 0 = sitzend, 1 = liegend; ohne Vorgabe unveränderte Liegepose. */
   lieDown?: number;
   /** Nur Bett: leichte Vorbeuge beim Greifen nach der Decke. */
@@ -481,7 +489,7 @@ const FORE_ARM = 8.4;
  * `out` wählt die Seite, zu der der Ellbogen knickt. Zu weit entfernte
  * Ziele werden auf die Armlänge gekürzt.
  */
-function armIK(s: V, h: V, out: 1 | -1): Limb {
+export function armIK(s: V, h: V, out: 1 | -1): Limb {
   let hx = h[0];
   let hy = h[1];
   let dx = hx - s[0];
@@ -518,6 +526,35 @@ function armIK(s: V, h: V, out: 1 | -1): Limb {
     elbow: [s[0] + ux * a - uy * k * out, s[1] + uy * a + ux * k * out],
     hand: [hx, hy],
   };
+}
+
+/**
+ * Wie armIK, aber der Ellbogen knickt immer nach außen (seite 1 = rechter Arm, −1 = linker).
+ * armIK(…, 1) knickt nur bei Händen ÜBER der Schulter nach außen; bei Händen darunter geht der
+ * Ellbogen nach innen und liegt in der Rückansicht auf dem Rücken. Zwischen den beiden Lösungen
+ * wird weich gewechselt, damit der Ellbogen beim Heben der Hand nicht springt.
+ */
+export function armIKAussen(s: V, h: V, seite: 1 | -1): Limb {
+  const a = armIK(s, h, 1);
+  const b = armIK(s, h, -1);
+  const oa = (a.elbow[0] - s[0]) * seite;
+  const ob = (b.elbow[0] - s[0]) * seite;
+  const w = clamp01(0.5 + (oa - ob) / 12); // 0 = Lösung b, 1 = Lösung a
+  const e = aufLaenge(s, [lerp(b.elbow[0], a.elbow[0], w), lerp(b.elbow[1], a.elbow[1], w)], UPPER_ARM);
+  // Der Unterarm zeigt vom Ellbogen zur Zielhand und behält seine Länge.
+  const hand = aufLaenge(e, a.hand, FORE_ARM);
+  return { elbow: e, hand };
+}
+
+/**
+ * Arm mit festgelegter Ellbogenrichtung: Der Ellbogen sitzt im Abstand des Oberarms unter dem Winkel
+ * `phi` (Bogenmaß; 0 = waagerecht nach außen, positiv = nach unten, negativ = nach oben), der Unterarm
+ * zeigt vom Ellbogen zur Zielhand. Anders als armIK gibt es nur eine Lösung: Der Ellbogen kann beim
+ * Vorbeiführen der Hand an der Schulter nicht umspringen, und er zeigt nie nach innen.
+ */
+export function armMitWinkel(s: V, ziel: V, seite: 1 | -1, phi: number): Limb {
+  const e: V = [s[0] + seite * Math.cos(phi) * UPPER_ARM, s[1] + Math.sin(phi) * UPPER_ARM];
+  return { elbow: e, hand: aufLaenge(e, ziel, FORE_ARM) };
 }
 
 /** Werte zwischen Stützpunkten [phase, wert] weich überblenden. */
@@ -1972,7 +2009,7 @@ function buildRig(state: LuniState, t: number, walkP: number, phase: number, rea
 
 /* ------------------------------ Haare --------------------------------- */
 
-function drawHairBack(ctx: C, flow: number, up: boolean, lenK: number, centered = false, pinsel?: LuniZeichenpinsel) {
+function drawHairBack(ctx: C, flow: number, up: boolean, lenK: number, centered = false, pinsel?: LuniZeichenpinsel, schwung = 0) {
   ctx.save();
   ctx.translate(0, HEAD_Y);
   if (up) ctx.scale(1, -1);
@@ -1988,23 +2025,24 @@ function drawHairBack(ctx: C, flow: number, up: boolean, lenK: number, centered 
   ctx.moveTo(-10.2, -2);
   ctx.arc(0, -1.2, 10.4, Math.PI, 0);
   ctx.lineTo(10.2, -2);
-  ctx.quadraticCurveTo(12.8, L * 0.34, 10.8 + flow, L * 0.92);
-  ctx.quadraticCurveTo(10, L + 1.4, 5.6, L);
-  ctx.quadraticCurveTo(0, L + 2.2, -5.6, L);
-  ctx.quadraticCurveTo(-10, L + 1.4, -10.8 + flow, L * 0.92);
-  ctx.quadraticCurveTo(-12.8, L * 0.34, -10.2, -2);
+  // schwung: Die Spitzen pendeln, der Ansatz am Kopf bleibt fest (0 = unverändert).
+  ctx.quadraticCurveTo(12.8 + schwung * 0.3, L * 0.34, 10.8 + flow + schwung, L * 0.92);
+  ctx.quadraticCurveTo(10 + schwung, L + 1.4, 5.6 + schwung, L);
+  ctx.quadraticCurveTo(schwung, L + 2.2, -5.6 + schwung, L);
+  ctx.quadraticCurveTo(-10 + schwung, L + 1.4, -10.8 + flow + schwung, L * 0.92);
+  ctx.quadraticCurveTo(-12.8 + schwung * 0.3, L * 0.34, -10.2, -2);
   ctx.closePath();
   ctx.fillStyle = LUNI_COLORS.hair;
   ctx.fill();
   if (pinsel) imSchnitt(ctx, () => {
     if (centered) ctx.scale(1 / .84, 1);
     else ctx.translate(2.6, 0);
-    pinsel.haar(ctx, "fall", L, flow, centered ? 0 : -1);
+    pinsel.haar(ctx, "fall", L, flow + schwung, centered ? 0 : -1);
   });
   ctx.restore();
 }
 
-function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?: LuniZeichenpinsel, frontal = false) {
+function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?: LuniZeichenpinsel, frontal = false, schwung = 0) {
   ctx.save();
   ctx.translate(0, HEAD_Y);
   if (up) ctx.scale(1, -1);
@@ -2024,9 +2062,11 @@ function drawHairFront(ctx: C, flow: number, up: boolean, lenK: number, pinsel?:
     ctx.beginPath();
     const sl = 12 * Math.max(0.5, lenK);
     ctx.moveTo(sgn * 8.6, -4.4);
-    ctx.quadraticCurveTo(sgn * 11.4, sl * 0.39, sgn * (10.2 + flow * 0.3), sl);
-    ctx.quadraticCurveTo(sgn * 8.6, sl * 1.07, sgn * (frontal ? 8.2 : 7.4), sl * 0.94);
-    ctx.quadraticCurveTo(sgn * (frontal ? 8.8 : 8), sl * 0.32, sgn * (frontal ? 7.4 : 6.4), -3.4);
+    // Halber Schwung an den Spitzen, damit das Gesicht frei bleibt (0 = unverändert).
+    const ds = schwung * 0.5;
+    ctx.quadraticCurveTo(sgn * 11.4 + ds * 0.3, sl * 0.39, sgn * (10.2 + flow * 0.3) + ds, sl);
+    ctx.quadraticCurveTo(sgn * 8.6 + ds, sl * 1.07, sgn * (frontal ? 8.2 : 7.4) + ds, sl * 0.94);
+    ctx.quadraticCurveTo(sgn * (frontal ? 8.8 : 8) + ds * 0.3, sl * 0.32, sgn * (frontal ? 7.4 : 6.4), -3.4);
     ctx.closePath();
     ctx.fillStyle = LUNI_COLORS.hair;
     ctx.fill();
@@ -2089,16 +2129,20 @@ function drawEyeRoll(ctx: C, p: number) {
 /** Gesetzt von drawLuni: Irisfarbe der Kontaktlinsen (null = normale dunkle Augen). */
 let irisFarbe: string | null = null;
 
-function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = true, gaze = 0, queasy = 0, singOpen = 0, pinsel?: LuniZeichenpinsel, frontal = false, lid = 0) {
+function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = true, gaze = 0, queasy = 0, singOpen = 0, pinsel?: LuniZeichenpinsel, frontal = false, lid = 0, augen: number | null = null) {
   if (pinsel) {
     ctx.save(); ctx.translate(0, HEAD_Y);
     pinsel.gesicht(ctx, expr, blink, t, glasses, gaze, queasy, singOpen);
     ctx.restore(); return;
   }
   // Krank (grünes Gesicht): kein fröhliches Augenkneifen mehr.
-  const closed =
-    blink > 0.5 || expr === "sleep" ||
-    (queasy < 0.5 && (expr === "happy" || expr === "grin" || expr === "love"));
+  // Mit `augen` bestimmt nur der Öffnungswert die Augen (Ausdruck nur für den Mund).
+  const closed = augen !== null
+    ? blink > 0.5 || augen < 0.02
+    : blink > 0.5 || expr === "sleep" ||
+      (queasy < 0.5 && (expr === "happy" || expr === "grin" || expr === "love"));
+  // Halb offen: offene Augen (Punkte), die ein Lid zur Hälfte bedeckt.
+  const halbOffen = augen !== null && !closed;
   const farX = frontal ? -3.25 : -2.6;
   const nearX = frontal ? 3.25 : 3.6;
   const eyeY = 0.4;
@@ -2127,6 +2171,27 @@ function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = tr
   };
   const dot = (x: number, r0: number) => {
     const r = r0 * gross;
+    if (!glasses) {
+      // Ohne Brille: sichtbares Augenweiß mit etwas kleinerer Iris. Sonst wirkt
+      // der ganze dunkle Punkt wie eine viel zu große Pupille.
+      const iris = r * 0.66;
+      ctx.fillStyle = AUGENWEISS;
+      ctx.beginPath();
+      ctx.ellipse(x, eyeY, r * 1.18, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = irisFarbe ?? LUNI_COLORS.eye;
+      ctx.beginPath(); ctx.arc(x, eyeY, iris, 0, Math.PI * 2); ctx.fill();
+      if (irisFarbe) {
+        // Lila Kontaktlinsen: farbige Iris mit kleiner dunkler Pupille.
+        ctx.fillStyle = LUNI_COLORS.eye;
+        ctx.beginPath(); ctx.arc(x, eyeY, iris * 0.46, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x + iris * 0.2, eyeY - iris * 0.75, 0.55, 0.55);
+      ctx.fillStyle = LUNI_COLORS.eye;
+      return;
+    }
+    // Mit Brille: unverändert.
     ctx.beginPath();
     ctx.arc(x, eyeY, r, 0, Math.PI * 2);
     if (irisFarbe) {
@@ -2139,7 +2204,10 @@ function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = tr
     ctx.fillStyle = LUNI_COLORS.eye;
   };
 
-  if (expr === "sleep" || expr === "yawn") {
+  if (halbOffen) {
+    dot(farX, 1.4);
+    dot(nearX, 1.6);
+  } else if (expr === "sleep" || expr === "yawn") {
     arcDown(farX, 1.9);
     arcDown(nearX, 2.1);
   } else if (expr === "love") {
@@ -2231,15 +2299,18 @@ function drawFace(ctx: C, expr: LuniExpr, blink: number, t: number, glasses = tr
 
   // Skeptisches Zukneifen: Ober- und Unterlid rücken je höchstens knapp ein
   // Drittel aufeinander zu. Die Pupille in der Mitte bleibt frei sichtbar.
-  const lidK = Math.max(0, Math.min(0.3, lid));
+  // Mit `augen`: jedes Lid deckt `lidK` der Augenhöhe ab, beide zusammen 2·lidK.
+  // augen 1 (halb offen) = je ein Viertel, augen 0 (zu) = je die Hälfte.
+  const lidK = augen !== null ? 0.5 - 0.25 * Math.max(0, Math.min(1, augen)) : Math.max(0, Math.min(0.3, lid));
   if (lidK > 0.01 && !closed) {
     const halfH = expr === "surprised" ? 2.15 : 1.75;
     ctx.save();
     for (const x of [farX, nearX]) {
       const cover = halfH * 2 * lidK;
+      const lidBreite = glasses ? 4.7 : 5.2;
       ctx.fillStyle = LUNI_COLORS.skin;
-      ctx.fillRect(x - 2.35, eyeY - halfH - 0.25, 4.7, cover + 0.25);
-      ctx.fillRect(x - 2.35, eyeY + halfH - cover, 4.7, cover + 0.25);
+      ctx.fillRect(x - lidBreite / 2, eyeY - halfH - 0.25, lidBreite, cover + 0.25);
+      ctx.fillRect(x - lidBreite / 2, eyeY + halfH - cover, lidBreite, cover + 0.25);
       ctx.strokeStyle = LUNI_COLORS.eye;
       ctx.lineWidth = 0.65;
       ctx.beginPath();
@@ -2793,14 +2864,15 @@ function hangRuhe(sy: number): V {
   return [8.6, sy + 16.2];
 }
 
-function backArms(state: LuniState, r: Rig, phase: number): { near: Limb; far: Limb; behind: boolean } {
+export function backArms(state: LuniState, r: Rig, phase: number): { near: Limb; far: Limb; behind: boolean } {
   const sy = r.shoulderY + 2.2;
   const SR: V = [6.2, sy];
   const SL: V = [-6.2, sy];
   // Beide Arme spiegelbildlich, Ellbogen knicken immer nach außen.
-  const pair = (hand: V, behind = false) => ({
-    near: armIK(SR, hand, 1),
-    far: armIK(SL, [-hand[0], hand[1]], -1),
+  // `aussen`: beim Umziehen knicken die Ellbogen immer nach außen (nie auf den Rücken).
+  const pair = (hand: V, behind = false, aussen = false) => ({
+    near: aussen ? armIKAussen(SR, hand, 1) : armIK(SR, hand, 1),
+    far: aussen ? armIKAussen(SL, [-hand[0], hand[1]], -1) : armIK(SL, [-hand[0], hand[1]], -1),
     behind,
   });
   const hang: V = [8.6, sy + 16.2];
@@ -2814,7 +2886,16 @@ function backArms(state: LuniState, r: Rig, phase: number): { near: Limb; far: L
       [0.62, [10.4, sy - 15.2]],
       [1, hang],
     ]);
-    return pair(h);
+    // Ellbogen immer außen: unten am Saum nach außen-unten, beim Hochziehen über die Waagerechte
+    // nach außen-oben (Winkel in Bogenmaß, derselbe Takt wie die Hände).
+    const phi = keys(p, [
+      [0, [1.35, 0]],
+      [0.22, [1.09, 0]],
+      [0.5, [-0.97, 0]],
+      [0.62, [-0.97, 0]],
+      [1, [1.35, 0]],
+    ])[0];
+    return { near: armMitWinkel(SR, h, 1, phi), far: armMitWinkel(SL, [-h[0], h[1]], -1, phi), behind: false };
   }
   if (state === "wrap") {
     // Handtuch weit gehalten, dann vor der Brust zusammengeführt
@@ -2822,7 +2903,7 @@ function backArms(state: LuniState, r: Rig, phase: number): { near: Limb; far: L
       [0, [12.6, sy + 6]],
       [1, [8.4, sy + 3.4]],
     ]);
-    return pair(h, phase > 0.35);
+    return pair(h, phase > 0.35, true);
   }
   if (state === "throw") return { near: r.armNear, far: r.armFar, behind: false };
   if (state === "wash") return { near: r.armNear, far: r.armFar, behind: phase >= 1 && phase < 2 };
@@ -3051,23 +3132,34 @@ function flauschJacke(c: C, r: Rig, farbe: string, hinten: boolean) {
   c.restore();
 }
 
-/** Handtuch unter den Achseln bis über die Knie, mit Saumstreifen. */
+/** Handtuch: Diese Maße gelten in JEDER Haltung – es wird nie länger oder breiter. */
+const TUCH_HALB = 7.8; // halbe Breite
+const TUCH_UNTEN = 9; // Länge von der Hüfte bis zum Saum
+
+/**
+ * Handtuch, oberer Teil (Achseln bis Hüfte): liegt am Rumpf an und beugt sich mit ihm.
+ * Wird im gedrehten Rumpfsystem gezeichnet. Oben abgerundet wie bisher, an der Hüfte
+ * gerade – dort schließt der hängende Teil an (drawTowelUnten).
+ */
 function drawTowel(ctx: C, r: Rig) {
   const top = r.shoulderY + 3.2;
-  const bot = r.hipY + 9;
   // Schultern bleiben frei
   ctx.fillStyle = LUNI_COLORS.skin;
   rr(ctx, -6.2, r.shoulderY, 12.4, 5, 3);
   ctx.fill();
   ctx.fillStyle = "#eaf4f7";
-  rr(ctx, -7.8, top, 15.6, bot - top, 3);
-  ctx.fill();
-  ctx.fillStyle = "#cfe3ea";
-  rr(ctx, -7.8, bot - 3.4, 15.6, 3.4, 1.6);
+  ctx.beginPath();
+  ctx.moveTo(-TUCH_HALB + 3, top);
+  ctx.lineTo(TUCH_HALB - 3, top);
+  ctx.quadraticCurveTo(TUCH_HALB, top, TUCH_HALB, top + 3);
+  ctx.lineTo(TUCH_HALB, r.hipY + 0.5);
+  ctx.lineTo(-TUCH_HALB, r.hipY + 0.5);
+  ctx.lineTo(-TUCH_HALB, top + 3);
+  ctx.quadraticCurveTo(-TUCH_HALB, top, -TUCH_HALB + 3, top);
+  ctx.closePath();
   ctx.fill();
   ctx.fillStyle = "#7fb6d0";
-  ctx.fillRect(-7.8, top + 2.2, 15.6, 1.2);
-  ctx.fillRect(-7.8, bot - 5.6, 15.6, 1.2);
+  ctx.fillRect(-TUCH_HALB, top + 2.2, 2 * TUCH_HALB, 1.2);
   // eingesteckter Zipfel
   ctx.fillStyle = "#d9eaef";
   ctx.beginPath();
@@ -3076,6 +3168,38 @@ function drawTowel(ctx: C, r: Rig) {
   ctx.lineTo(-4.4, top + 5.4);
   ctx.closePath();
   ctx.fill();
+}
+
+/**
+ * Handtuch, unterer Teil (Hüfte bis Saum): hängt immer senkrecht an den Beinen herunter
+ * und wird deshalb im UNGEDREHTEN Körpersystem gezeichnet.
+ *
+ * Über dem Hüftgelenk rundet eine Scheibe mit genau der halben Tuchbreite den Übergang.
+ * So legt sich das Tuch beim Bücken vom Rücken über den Po und fällt nach unten:
+ * außen ein Bogen, innen die Falte in der Leiste. Es gibt keinen Knick, und Breite und
+ * Länge bleiben in jeder Haltung gleich. Im Stand ergibt alles zusammen genau das
+ * frühere Rechteck.
+ */
+function drawTowelUnten(ctx: C, r: Rig) {
+  const bot = r.hipY + TUCH_UNTEN;
+  ctx.fillStyle = "#eaf4f7";
+  ctx.beginPath();
+  ctx.arc(0, r.hipY, TUCH_HALB, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-TUCH_HALB, r.hipY - 0.5);
+  ctx.lineTo(TUCH_HALB, r.hipY - 0.5);
+  ctx.lineTo(TUCH_HALB, bot - 3);
+  ctx.quadraticCurveTo(TUCH_HALB, bot, TUCH_HALB - 3, bot);
+  ctx.lineTo(-TUCH_HALB + 3, bot);
+  ctx.quadraticCurveTo(-TUCH_HALB, bot, -TUCH_HALB, bot - 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#cfe3ea";
+  rr(ctx, -TUCH_HALB, bot - 3.4, 2 * TUCH_HALB, 3.4, 1.6);
+  ctx.fill();
+  ctx.fillStyle = "#7fb6d0";
+  ctx.fillRect(-TUCH_HALB, bot - 5.6, 2 * TUCH_HALB, 1.2);
 }
 
 /* ------------------------------ Vampir-Outfits -------------------------- */
@@ -3690,6 +3814,9 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     ? { ...KW, cardiganLight: vampir.spitze ?? vampir.trim ?? KW.cardiganLight }
     : KW;
   const r = luniRigBauen(x, y, opts);
+  // Haarschwung: Die Auslenkung der Spitzen kommt von außen, die Vorbeuge geht an die Rechnung zurück.
+  const schwung = opts.haar ? opts.haar.schwung : 0;
+  if (opts.haar) opts.haar.neigung = r.bend;
   const backIK = opts.pianoSeat !== undefined || opts.backReach === true;
   const zahnGesicht = opts.zahnfrontal === true && opts.mundSchaum !== undefined;
   if (shadow) {
@@ -3812,9 +3939,9 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
       if (r.neckBend) { ctx.translate(0, r.shoulderY); ctx.rotate(r.neckBend); ctx.translate(0, -r.shoulderY); }
       ctx.translate(headShake * 1.8 + r.headX, r.headY - HEAD_Y);
       ctx.translate(0, r.headY); ctx.rotate(r.headTilt + headShake * 0.12); ctx.translate(0, -r.headY);
-      drawHairBack(ctx, flow, r.hairUp, len, false, pinsel);
+      drawHairBack(ctx, flow, r.hairUp, len, false, pinsel, schwung);
       ctx.restore();
-    } else drawHairBack(ctx, flow, r.hairUp, len, false, pinsel);
+    } else drawHairBack(ctx, flow, r.hairUp, len, false, pinsel, schwung);
   });
 
   /* Beine tauschen: das helle Bein steht jetzt hinten, das dunkle vorn. Jedes Bein behält
@@ -3941,8 +4068,9 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
 
   if (back) {
     /* --- Rückansicht: Arme seitlich, Oberkörper von hinten --- */
-    const verdeckt = rueckenarme?.behind && state !== "undress" && state !== "wrap";
-    if (!schrank && verdeckt) armeVonHinten();
+    // REGEL (Rückansicht): Die Arme liegen IMMER hinter Rumpf und Haaren, nie darüber.
+    // Einzige Ausnahme ist der Griff in den Schrank (dort vorher gezeichnet, siehe oben).
+    if (!schrank) armeVonHinten();
     drawTorsoBack(ctx, r, oberteil, K, pinsel);
     if (opts.unterhemd && oberteil === "none") drawUnterhemd(ctx, r, true);
     if (P?.flausch && oberteil === "dressed" && !westeOben) flauschJacke(ctx, r, P.top, true);
@@ -3970,12 +4098,9 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     if (vampir && oberteil === "dressed") drawVampirRuecken(ctx, r, vampir);
     // Beim Umziehen greifen die Hände über den Kopf: ohne diese Reihenfolge verschwänden sie
     // unter den Haaren und wirkten wie hinter dem Rücken versteckt.
-    const armeNachHaaren = !schrank && !verdeckt && (state === "undress" || state === "wrap");
-    if (!schrank && !verdeckt && !armeNachHaaren) armeVonHinten();
     if (vampir?.umhang && oberteil === "dressed" && umhang > 0.01) drawUmhangRuecken(ctx, r, vampir.umhang, umhang);
     // Die langen Haare liegen über Rücken und Schultern.
-    if (!klavierHaareVorn) drawHairBack(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen * (wet > 0.3 ? 0.94 : 1), true, pinsel);
-    if (armeNachHaaren) armeVonHinten();
+    if (!klavierHaareVorn) drawHairBack(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen * (wet > 0.3 ? 0.94 : 1), true, pinsel, schwung);
   } else {
     // Tanz: ein Arm, der hinter dem Körper durchschwingt (Floss), wird vor dem
     // Rumpf gezeichnet und dadurch von ihm verdeckt.
@@ -4014,6 +4139,8 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     });
     if (opts.hoeschen) upperLean(() => drawHoeschen(ctx, r));
 
+    // Handtuch, unterer Teil: hängt senkrecht an den Beinen (nicht mit dem Rumpf gedreht).
+    if (oberteil === "towel" && !(r.spineCurve > 0.01)) drawTowelUnten(ctx, r);
     /* --- Instrument vor dem Rumpf, Arme davor --- */
     // Ohne diese Reihenfolge verdeckt der Saxophon-Korpus beide Arme, und das
     // Instrument hängt scheinbar frei in der Luft.
@@ -4108,8 +4235,8 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
       neckX * Math.sin(r.bend) + (neckY - r.hipY) * Math.cos(r.bend);
     const frei = Math.max(6, -headWorldY - 1.6);
     const L = bürstet ? Math.max(8, frei) : Math.min(13, frei);
-    const sway = state === "labBrush" ? Math.sin(t * .95 * Math.PI * 2) * 1.2
-      : Math.sin(t * 1.7) * 0.5;
+    const sway = (state === "labBrush" ? Math.sin(t * .95 * Math.PI * 2) * 1.2
+      : Math.sin(t * 1.7) * 0.5) + schwung;
     const haare = () => {
       ctx.fillStyle = LUNI_COLORS.hair;
       ctx.beginPath();
@@ -4141,8 +4268,10 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
       ctx.restore();
     };
     if (bürstet) {
-      drawFace(ctx, expr, blink, t, glasses, gaze, sick > 0.28 ? 1 : 0, singOpen, pinsel);
+      // Immer Haare zuerst, dann das Gesicht: Beim Aufrichten (bUp) steht das Gesicht
+      // sonst kurz vor den Haaren und blitzt durch (z. B. beim Zurücklegen der Bürste).
       haare();
+      drawFace(ctx, expr, blink, t, glasses, gaze, sick > 0.28 ? 1 : 0, singOpen, pinsel);
     } else {
       // Kurzer Bob: Haare hinter den Kopf, dann Kopfhaut, runde Pony-Kappe (damit die
       // Kopfoberseite nie wegclippt, ohne abstehende Seitensträhnen) und Gesicht davor.
@@ -4169,13 +4298,13 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     // und als Blitzen des Kopfes sichtbar sein.
     const k = clamp01(hairAside);
     if (k < 0.005) {
-      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht);
+      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht, schwung);
     } else if (k > 0.995) {
       drawHairAside(ctx, k);
     } else {
       ctx.save();
       ctx.globalAlpha *= 1 - k;
-      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht);
+      drawHairFront(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen, pinsel, zahnGesicht, schwung);
       ctx.restore();
       ctx.save();
       ctx.globalAlpha *= k;
@@ -4187,7 +4316,7 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
       ctx.fillStyle = pinsel ? pinsel.hautton(ctx, HEAD_Y, HEAD_R, K.skin, K.skinShade) : K.skin;
       ctx.beginPath(); ctx.ellipse(0, HEAD_Y + 1.6, 7.3, 6.1, 0, 0, Math.PI * 2); ctx.fill();
     }
-    drawFace(ctx, eyeRoll > 0.01 ? "annoyed" : expr, blink, t, glasses, gaze, sick > 0.28 ? 1 : 0, singOpen, pinsel, opts.zahnfrontal, lid);
+    drawFace(ctx, eyeRoll > 0.01 ? "annoyed" : expr, blink, t, glasses, gaze, sick > 0.28 ? 1 : 0, singOpen, pinsel, opts.zahnfrontal, lid, opts.augen ?? null);
     if (opts.mundSchaum) {
       const my = HEAD_Y + MUND_Y;
       ctx.save(); ctx.globalAlpha *= opts.mundSchaum;
@@ -4253,8 +4382,8 @@ function renderFig(ctx: C, x: number, y: number, opts: LuniOpts = {}, pinsel?: L
     ctx.translate(0, r.headY);
     ctx.rotate(r.headTilt + headShake * 0.12);
     ctx.translate(0, -r.headY);
-    drawHairBack(ctx, r.hairFlow, r.hairUp, r.hairLen, false, pinsel);
-    drawHairBack(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen * (wet > 0.3 ? 0.94 : 1), true, pinsel);
+    drawHairBack(ctx, r.hairFlow, r.hairUp, r.hairLen, false, pinsel, schwung);
+    drawHairBack(ctx, opts.buerstenzeit !== undefined ? r.hairFlow : r.hairFlow * (1 - 0.72 * clamp01((r.bend - 0.22) / 0.5)), r.hairUp, (opts.buerstenzeit !== undefined ? 1 : 1 - 0.55 * clamp01((r.bend - 0.22) / 0.5)) * r.hairLen * (wet > 0.3 ? 0.94 : 1), true, pinsel, schwung);
     ctx.restore();
   });
 

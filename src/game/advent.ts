@@ -1189,11 +1189,9 @@ export function adventTuer(
   // Der 3D-Türflügel: schwingt nach vorn aus dem Rahmen und bleibt schlank offen
   tuerFluegel(c, x, y, w, h, tag, auf);
 
-  if (zustand.gesperrt && auf < 0.01) {
-    c.fillStyle = "rgba(200,222,240,.14)";
-    c.fillRect(x, y, w, h);
-    strich(c, x + 6, y + h - 8, x + 12, y + h - 14, "rgba(235,245,252,.6)", 1.1);
-  }
+  // Gesperrte Türchen sehen GENAU aus wie freie: Welches als Nächstes dran ist,
+  // muss selbst gesucht werden. Nie abdunkeln, nie vereisen, nie hervorheben –
+  // `zustand.gesperrt` bleibt nur der Schnittstelle wegen und wird nicht gezeichnet.
 }
 
 /* --------------------------- Die große Tafel --------------------------- */
